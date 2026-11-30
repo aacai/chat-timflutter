@@ -79,6 +79,11 @@ dependency_overrides:
   # Flutter 3.32.4 requires the use of intl: ^0.20.2 version, which is also available in Flutter 3.29.x version
   intl: ^0.20.2
 
+  # uikit 锁的 image_picker 0.8.9 允许 image_picker_android ^0.8.4+11，实际挑到 0.8.13+25；
+  # 那个版本的 android/build.gradle.kts 用了 AGP 9 内置 Kotlin 的 kotlin {} DSL，
+  # 当前 AGP 8.9.1 / Gradle 8.12 编不过，钉回最后一个 Groovy DSL 版本。
+  image_picker_android: 0.8.12+21
+
   # If you running this sample app on Flutter 3.24 or 3.27, please modify extended_text: ^14.0.0
   # extended_text: ^14.0.0
 
