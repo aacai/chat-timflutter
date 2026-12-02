@@ -1,5 +1,7 @@
 // ignore_for_file: prefer_typing_uninitialized_variables, avoid_print
 
+import 'dart:ui';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:tencent_cloud_chat_demo/utils/app_colors.dart';
@@ -30,7 +32,6 @@ import 'package:tencent_cloud_chat_uikit/theme/color.dart';
 import 'package:tencent_cloud_chat_uikit/ui/controller/tim_uikit_chat_controller.dart';
 import 'package:tencent_cloud_chat_uikit/ui/controller/tim_uikit_conversation_controller.dart';
 import 'package:tencent_cloud_chat_uikit/ui/utils/platform.dart';
-import 'package:tencent_super_tooltip/tencent_super_tooltip.dart';
 
 /// 首页
 class HomePage extends StatefulWidget {
@@ -47,7 +48,6 @@ class HomePageState extends State<HomePage> {
   var subscription;
   bool hasInternet = true;
   int currentIndex = 0;
-  SuperTooltip? tooltip;
   final V2TIMManager _sdkInstance = TIMUIKitCore.getSDKInstance();
   final TIMUIKitConversationController _conversationController =
       TIMUIKitConversationController();
@@ -55,28 +55,6 @@ class HomePageState extends State<HomePage> {
       TIMUIKitChatController();
   String pageName = "";
   bool isNeedMoveToConversation = false;
-
-  final contactTooltip = [
-    {
-      "id": "addFriend",
-      "asset": "assets/add_friend.png",
-      "label": TIM_t("添加好友")
-    },
-    {"id": "addGroup", "asset": "assets/add_group.png", "label": TIM_t("添加群聊")}
-  ];
-
-  final conversationTooltip = [
-    {
-      "id": "createConv",
-      "asset": "assets/c2c_conv.png",
-      "label": TIM_t("发起会话")
-    },
-    {
-      "id": "createGroup",
-      "asset": "assets/group_conv.png",
-      "label": TIM_t("创建群聊")
-    },
-  ];
 
   getLoginUserInfo() async {
     if (PlatformUtils().isWeb) {
@@ -337,50 +315,59 @@ class HomePageState extends State<HomePage> {
     }
   }
 
-  List<Widget> _getTooltipContent(BuildContext context) {
-    List toolTipList = currentIndex == 1 ? contactTooltip : conversationTooltip;
-
-    return toolTipList.map((e) {
-      return InkWell(
-        onTap: () {
-          _handleTapTooltipItem(e["id"]!);
-          tooltip!.close();
-        },
-        child: Row(
-          children: [
-            Image.asset(
-              e["asset"]!,
-              width: 21,
-              height: 21,
-            ),
-            const SizedBox(
-              width: 12,
-            ),
-            Text(e['label']!)
-          ],
-        ),
-      );
-    }).toList();
+  List<(IconData, String, String)> get _quickActions {
+    if (currentIndex == 1) {
+      return const [
+        (Icons.person_add_alt_1, '添加好友', 'addFriend'),
+        (Icons.group_add_outlined, '添加群聊', 'addGroup'),
+      ];
+    }
+    return const [
+      (Icons.chat_bubble_outline, '发起会话', 'createConv'),
+      (Icons.group_add_outlined, '创建群聊', 'createGroup'),
+    ];
   }
 
-  _showTooltip(BuildContext context) {
-    tooltip = SuperTooltip(
-        minimumOutSidePadding: 5,
-        arrowTipDistance: 15,
-        arrowBaseWidth: 15.0,
-        arrowLength: 10.0,
-        // maxHeight: 110,
-        // maxWidth: 110,
-        borderColor: AppColors.dividerOf(context),
-        backgroundColor: AppColors.surfaceOf(context),
-        shadowColor: Colors.black26,
-        content: Wrap(
-          direction: Axis.vertical,
-          spacing: 10,
-          children: [..._getTooltipContent(context)],
-        ),
-        popupDirection: TooltipDirection.down);
-    tooltip?.show(context);
+  void _showTooltip(BuildContext context) {
+    final actions = _quickActions;
+    showGeneralDialog<void>(
+      context: context,
+      barrierDismissible: true,
+      barrierLabel: TIM_t('关闭'),
+      barrierColor: Colors.transparent,
+      transitionDuration: const Duration(milliseconds: 180),
+      pageBuilder: (dialogContext, animation, secondaryAnimation) {
+        final top = MediaQuery.of(dialogContext).padding.top + 54;
+        return Stack(
+          children: [
+            Positioned(
+              top: top,
+              right: 12,
+              child: _QuickActionMenu(
+                actions: actions,
+                onSelected: (id) {
+                  Navigator.of(dialogContext).pop();
+                  _handleTapTooltipItem(id);
+                },
+              ),
+            ),
+          ],
+        );
+      },
+      transitionBuilder: (dialogContext, animation, secondaryAnimation, child) {
+        final curve = CurvedAnimation(parent: animation, curve: Curves.easeOutCubic);
+        return FadeTransition(
+          opacity: curve,
+          child: Align(
+            alignment: Alignment.topRight,
+            child: ScaleTransition(
+              scale: Tween<double>(begin: 0.92, end: 1.0).animate(curve),
+              child: child,
+            ),
+          ),
+        );
+      },
+    );
   }
 
   //如果点击的导航页不是当前项，切换
@@ -460,46 +447,20 @@ class HomePageState extends State<HomePage> {
               children:
                   bottomNavigatorList(theme).map((res) => res.widget!).toList(),
             ),
-            bottomNavigationBar: Container(
-              decoration: BoxDecoration(
-                border: Border(
-                    top:
-                        BorderSide(color: theme.weakDividerColor ?? const Color(0x1F000000), width: 0.5)),
-              ),
-              child: BottomNavigationBar(
-                items: List.generate(
-                  bottomNavigatorList(theme).length,
-                  (index) => BottomNavigationBarItem(
-                    icon: index == currentIndex
-                        ? bottomNavigatorList(theme)[index].selectedIcon
-                        : bottomNavigatorList(theme)[index].unselectedIcon,
-                    label: bottomNavigatorList(theme)[index].title,
-                  ),
-                ),
-                currentIndex: currentIndex,
-                type: BottomNavigationBarType.fixed,
-                onTap: (index) {
-                  _changePage(index, context);
-                  if (isNeedMoveToConversation) {
-                    if (index == 0 && currentIndex == 0) {
-                      conversationKey.currentState
-                          ?.scrollToNextUnreadConversation();
-                    }
-                  }
-                  isNeedMoveToConversation = true;
-                  Future.delayed(const Duration(milliseconds: 300), () {
-                    isNeedMoveToConversation = false;
-                  });
-                },
-                selectedItemColor:
-                    theme.primaryColor ?? CommonColor.primaryColor,
-                unselectedItemColor: theme.weakTextColor ?? Colors.grey,
-                backgroundColor: theme.weakBackgroundColor,
-                elevation: 0,
-                selectedLabelStyle: const TextStyle(
-                    fontSize: 11, fontWeight: FontWeight.w600),
-                unselectedLabelStyle: const TextStyle(fontSize: 11),
-              ),
+            bottomNavigationBar: _FloatingBottomBar(
+              items: bottomNavigatorList(theme),
+              currentIndex: currentIndex,
+              primary: theme.primaryColor ?? CommonColor.primaryColor,
+              onTap: (index) {
+                _changePage(index, context);
+                if (isNeedMoveToConversation && index == 0 && currentIndex == 0) {
+                  conversationKey.currentState?.scrollToNextUnreadConversation();
+                }
+                isNeedMoveToConversation = true;
+                Future.delayed(const Duration(milliseconds: 300), () {
+                  isNeedMoveToConversation = false;
+                });
+              },
             )),
         name: pageName);
   }
@@ -530,4 +491,216 @@ class NavigationBarData {
       this.widget,
       this.onTap,
       this.index});
+}
+
+/// iOS 26 风格悬浮导航栏：圆角、半透明毛玻璃、选中态平滑过渡。
+class _FloatingBottomBar extends StatelessWidget {
+  final List<NavigationBarData> items;
+  final int currentIndex;
+  final Color primary;
+  final ValueChanged<int> onTap;
+
+  const _FloatingBottomBar({
+    Key? key,
+    required this.items,
+    required this.currentIndex,
+    required this.primary,
+    required this.onTap,
+  }) : super(key: key);
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final bottomInset = MediaQuery.of(context).padding.bottom;
+    const duration = Duration(milliseconds: 240);
+
+    return Padding(
+      padding: EdgeInsets.fromLTRB(16, 0, 16, bottomInset + 10),
+      child: SizedBox(
+        height: 62,
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(24),
+          child: BackdropFilter(
+            filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 6),
+              decoration: BoxDecoration(
+                color: (isDark ? const Color(0xFF1F2023) : Colors.white)
+                    .withOpacity(0.62),
+                borderRadius: BorderRadius.circular(24),
+                border: Border.all(
+                  color: (isDark ? Colors.white : Colors.white)
+                      .withOpacity(isDark ? 0.10 : 0.75),
+                  width: 0.8,
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withOpacity(isDark ? 0.35 : 0.10),
+                    blurRadius: 24,
+                    offset: const Offset(0, 8),
+                  ),
+                ],
+              ),
+              child: Row(
+                children: List.generate(items.length, (index) {
+                  final selected = index == currentIndex;
+                  return Expanded(
+                    child: InkWell(
+                      onTap: () => onTap(index),
+                      borderRadius: BorderRadius.circular(18),
+                      child: AnimatedContainer(
+                        duration: duration,
+                        curve: Curves.easeOutCubic,
+                        margin: const EdgeInsets.symmetric(
+                          vertical: 6,
+                          horizontal: 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: selected
+                              ? primary.withOpacity(isDark ? 0.20 : 0.12)
+                              : Colors.transparent,
+                          borderRadius: BorderRadius.circular(18),
+                        ),
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            AnimatedScale(
+                              scale: selected ? 1.08 : 0.96,
+                              duration: duration,
+                              curve: Curves.easeOutBack,
+                              child: SizedBox(
+                                width: 26,
+                                height: 26,
+                                child: selected
+                                    ? items[index].selectedIcon
+                                    : items[index].unselectedIcon,
+                              ),
+                            ),
+                            const SizedBox(height: 3),
+                            AnimatedDefaultTextStyle(
+                              duration: duration,
+                              curve: Curves.easeOutCubic,
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: selected
+                                    ? FontWeight.w600
+                                    : FontWeight.w400,
+                                color: selected
+                                    ? primary
+                                    : AppColors.weakTextOf(context),
+                              ),
+                              child: Text(items[index].title),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  );
+                }),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 无 scrim 的轻量操作菜单：圆角毛玻璃卡片 + 顶部小箭头。
+class _QuickActionMenu extends StatelessWidget {
+  final List<(IconData, String, String)> actions;
+  final ValueChanged<String> onSelected;
+
+  const _QuickActionMenu({
+    Key? key,
+    required this.actions,
+    required this.onSelected,
+  }) : super(key: key);
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final glass = (isDark ? const Color(0xFF26272A) : Colors.white).withOpacity(0.82);
+    final primary = Theme.of(context).colorScheme.primary;
+
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        Positioned(
+          top: -6,
+          right: 18,
+          child: Transform.rotate(
+            angle: 0.785398,
+            child: Container(width: 13, height: 13, color: glass),
+          ),
+        ),
+        ClipRRect(
+          borderRadius: BorderRadius.circular(16),
+          child: BackdropFilter(
+            filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+            child: Container(
+              width: 184,
+              padding: const EdgeInsets.symmetric(vertical: 6),
+              decoration: BoxDecoration(
+                color: glass,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(
+                  color: (isDark ? Colors.white : Colors.black)
+                      .withOpacity(isDark ? 0.08 : 0.05),
+                  width: 0.8,
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withOpacity(isDark ? 0.38 : 0.14),
+                    blurRadius: 22,
+                    offset: const Offset(0, 10),
+                  ),
+                ],
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (var i = 0; i < actions.length; i++) ...[
+                    if (i > 0)
+                      Divider(
+                        height: 1,
+                        thickness: 0.6,
+                        indent: 12,
+                        endIndent: 12,
+                        color: AppColors.dividerOf(context),
+                      ),
+                    InkWell(
+                      onTap: () => onSelected(actions[i].$3),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 11,
+                        ),
+                        child: Row(
+                          children: [
+                            Icon(actions[i].$1, size: 18, color: primary),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Text(
+                                TIM_t(actions[i].$2),
+                                style: TextStyle(
+                                  fontSize: 14,
+                                  color: AppColors.onSurfaceOf(context),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
 }

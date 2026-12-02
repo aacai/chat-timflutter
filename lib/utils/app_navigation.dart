@@ -435,6 +435,115 @@ Widget _dialogTitle(BuildContext context, String title) => Padding(
       ),
     );
 
+class _ProfileTextEditor extends StatefulWidget {
+  final String title;
+  final String hint;
+  final String initialText;
+  final int maxLength;
+  final Color primary;
+  final bool isSheet;
+
+  const _ProfileTextEditor({
+    Key? key,
+    required this.title,
+    required this.hint,
+    required this.initialText,
+    required this.maxLength,
+    required this.primary,
+    required this.isSheet,
+  }) : super(key: key);
+
+  @override
+  State<_ProfileTextEditor> createState() => _ProfileTextEditorState();
+}
+
+class _ProfileTextEditorState extends State<_ProfileTextEditor> {
+  late final TextEditingController _controller =
+      TextEditingController(text: widget.initialText);
+
+  @override
+  void dispose() {
+    // 控制器随弹层 widget 一起销毁，退场动画期间仍然有效。
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _cancel() {
+    FocusScope.of(context).unfocus();
+    Navigator.of(context).pop();
+  }
+
+  void _confirm() {
+    FocusScope.of(context).unfocus();
+    Navigator.of(context).pop(_controller.text.trim());
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final onSurface = AppColors.onSurfaceOf(context);
+    final weakText = AppColors.weakTextOf(context);
+    final divider = AppColors.dividerOf(context);
+
+    final field = Padding(
+      padding: const EdgeInsets.fromLTRB(20, 8, 20, 4),
+      child: TextField(
+        controller: _controller,
+        autofocus: true,
+        maxLength: widget.maxLength,
+        maxLines: 3,
+        minLines: 1,
+        style: TextStyle(fontSize: 15, color: onSurface),
+        decoration: InputDecoration(
+          hintText: widget.hint,
+          hintStyle: TextStyle(fontSize: 14, color: weakText),
+          filled: true,
+          fillColor: AppColors.overlayOf(context),
+          counterStyle: TextStyle(fontSize: 11, color: weakText),
+          enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(10),
+              borderSide: BorderSide(color: divider, width: 0.5)),
+          focusedBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(10),
+              borderSide: BorderSide(color: widget.primary, width: 1.2)),
+          contentPadding:
+              const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+        ),
+      ),
+    );
+
+    final content = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (widget.isSheet)
+          Center(
+            child: Container(
+              margin: const EdgeInsets.symmetric(vertical: 10),
+              width: 36,
+              height: 4,
+              decoration: BoxDecoration(
+                  color: divider, borderRadius: BorderRadius.circular(2)),
+            ),
+          ),
+        _dialogTitle(context, widget.title),
+        field,
+        _dialogActions(context,
+            onCancel: _cancel,
+            onConfirm: _confirm,
+            accent: widget.primary,
+            confirmText: TIM_t('保存')),
+      ],
+    );
+
+    if (!widget.isSheet) return content;
+
+    return Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
+      child: SafeArea(child: SingleChildScrollView(child: content)),
+    );
+  }
+}
+
 /// 统一的文本编辑对话框：宽屏为轻量 Dialog，移动端为 BottomSheet。
 /// 返回编辑后的文本；取消返回 null。
 Future<String?> showProfileTextDialog({
@@ -444,119 +553,52 @@ Future<String?> showProfileTextDialog({
   String initialText = "",
   int maxLength = 100,
   Color? accent,
-}) async {
-  final controller = TextEditingController(text: initialText);
+}) {
   final primary = _accentOf(context, accent);
   final surface = AppColors.elevatedSurfaceOf(context);
-  final onSurface = AppColors.onSurfaceOf(context);
-  final weakText = AppColors.weakTextOf(context);
   final divider = AppColors.dividerOf(context);
+  final isSheet = _useBottomSheet(context);
+  final editor = _ProfileTextEditor(
+    title: title,
+    hint: hint,
+    initialText: initialText,
+    maxLength: maxLength,
+    primary: primary,
+    isSheet: isSheet,
+  );
 
-  Widget field() => Padding(
-        padding: const EdgeInsets.fromLTRB(20, 8, 20, 4),
-        child: TextField(
-          controller: controller,
-          autofocus: true,
-          maxLength: maxLength,
-          maxLines: 3,
-          minLines: 1,
-          style: TextStyle(fontSize: 15, color: onSurface),
-          decoration: InputDecoration(
-            hintText: hint,
-            hintStyle: TextStyle(fontSize: 14, color: weakText),
-            filled: true,
-            fillColor: AppColors.overlayOf(context),
-            counterStyle: TextStyle(fontSize: 11, color: weakText),
-            enabledBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(10),
-                borderSide: BorderSide(color: divider, width: 0.5)),
-            focusedBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(10),
-                borderSide: BorderSide(color: primary, width: 1.2)),
-            contentPadding:
-                const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-          ),
-        ),
-      );
-
-  String? result;
-  if (_useBottomSheet(context)) {
-    result = await showModalBottomSheet<String>(
+  if (isSheet) {
+    return showModalBottomSheet<String>(
       context: context,
       isScrollControlled: true,
       backgroundColor: surface,
       shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
-      builder: (sheetContext) => Padding(
-        padding: EdgeInsets.only(
-            bottom: MediaQuery.of(sheetContext).viewInsets.bottom),
-        child: SafeArea(
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Center(
-                  child: Container(
-                    margin: const EdgeInsets.symmetric(vertical: 10),
-                    width: 36,
-                    height: 4,
-                    decoration: BoxDecoration(
-                        color: divider,
-                        borderRadius: BorderRadius.circular(2)),
-                  ),
-                ),
-                _dialogTitle(sheetContext, title),
-                field(),
-                _dialogActions(sheetContext,
-                    onCancel: () => Navigator.of(sheetContext).pop(),
-                    onConfirm: () => Navigator.of(sheetContext)
-                        .pop(controller.text.trim()),
-                    accent: primary,
-                    confirmText: TIM_t("保存")),
-              ],
-            ),
-          ),
-        ),
-      ),
+      builder: (_) => editor,
     );
-  } else {
-    result = await showGeneralDialog<String>(
-      context: context,
-      barrierDismissible: true,
-      barrierLabel: TIM_t("取消"),
+  }
+
+  return showGeneralDialog<String>(
+    context: context,
+    barrierDismissible: true,
+    barrierLabel: TIM_t('取消'),
     barrierColor: Colors.black.withValues(alpha: 0.42),
     transitionDuration: const Duration(milliseconds: 120),
-    pageBuilder: (dialogContext, animation, secondaryAnimation) {
-      return Center(
-        child: Material(
-          color: Colors.transparent,
-          child: Container(
-            width: 400,
-            clipBehavior: Clip.antiAlias,
-            decoration: BoxDecoration(
-              color: surface,
-              borderRadius: BorderRadius.circular(18),
-              border: Border.all(color: divider, width: 0.5),
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                _dialogTitle(dialogContext, title),
-                field(),
-                _dialogActions(dialogContext,
-                    onCancel: () => Navigator.of(dialogContext).pop(),
-                    onConfirm: () => Navigator.of(dialogContext)
-                        .pop(controller.text.trim()),
-                    accent: primary,
-                    confirmText: TIM_t("保存")),
-              ],
-            ),
+    pageBuilder: (dialogContext, animation, secondaryAnimation) => Center(
+      child: Material(
+        color: Colors.transparent,
+        child: Container(
+          width: 400,
+          clipBehavior: Clip.antiAlias,
+          decoration: BoxDecoration(
+            color: surface,
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: divider, width: 0.5),
           ),
+          child: editor,
         ),
-      );
-    },
+      ),
+    ),
     transitionBuilder: (dialogContext, animation, secondaryAnimation, child) {
       final curve = CurvedAnimation(parent: animation, curve: Curves.easeOut);
       return FadeTransition(
@@ -567,10 +609,7 @@ Future<String?> showProfileTextDialog({
         ),
       );
     },
-    );
-  }
-  controller.dispose();
-  return result;
+  );
 }
 
 /// 统一的单选对话框：宽屏 Dialog / 移动端 BottomSheet，点选即返回。

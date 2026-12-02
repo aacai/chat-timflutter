@@ -6,10 +6,8 @@ import 'package:tencent_cloud_chat_demo/utils/chat_window.dart';
 import 'package:provider/provider.dart';
 import 'package:tencent_chat_i18n_tool/tencent_chat_i18n_tool.dart';
 import 'package:tencent_cloud_chat_demo/src/chat.dart';
-import 'package:tencent_cloud_chat_demo/src/create_group.dart';
-import 'package:tencent_cloud_chat_demo/src/create_group_introduction.dart';
 import 'package:tencent_cloud_chat_demo/src/provider/theme.dart';
-import 'package:tencent_cloud_chat_demo/utils/user_guide.dart';
+import 'package:tencent_cloud_chat_demo/src/widgets/keeda_components.dart';
 import 'package:tencent_cloud_chat_sdk/enum/message_elem_type.dart';
 import 'package:tencent_cloud_chat_sdk/enum/V2TimConversationListener.dart';
 import 'package:tencent_cloud_chat_sdk/manager/v2_tim_manager.dart';
@@ -159,34 +157,6 @@ class _ConversationState extends State<Conversation> {
     _load();
   }
 
-  void _showPlusMenu() {
-    showModalBottomSheet<String>(
-      context: context,
-      backgroundColor: Colors.transparent,
-      builder: (ctx) => _MenuSheet(
-        conversation: null,
-      ),
-    ).then((action) {
-      if (!mounted || action == null) {
-        return;
-      }
-      if (action == 'single') {
-        Navigator.of(context).push(
-          MaterialPageRoute(
-            builder: (context) =>
-                const CreateGroup(convType: GroupTypeForUIKit.single),
-          ),
-        );
-      } else if (action == 'group') {
-        Navigator.of(context).push(
-          MaterialPageRoute(
-            builder: (context) => const CreateGroupIntroduction(),
-          ),
-        );
-      }
-    });
-  }
-
   List<V2TimConversation> get _filtered {
     final keyword = _keyword.trim().toLowerCase();
     if (keyword.isEmpty) {
@@ -248,86 +218,81 @@ class _ConversationState extends State<Conversation> {
   @override
   Widget build(BuildContext context) {
     final theme = Provider.of<DefaultThemeData>(context).theme;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
     final primary = theme.primaryColor ?? const Color(0xFF147AFF);
     final list = _filtered;
 
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(12, 10, 12, 8),
-          child: Row(
-            children: [
-              Expanded(
-                child: Container(
-                  height: 34,
-                  padding: const EdgeInsets.symmetric(horizontal: 10),
-                  decoration: BoxDecoration(
-                    color: isDark
-                        ? AppColors.overlayOf(context)
-                        : Colors.black.withOpacity(0.05),
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: Row(
-                    children: [
-                      Icon(Icons.search,
-                          size: 16, color: theme.weakTextColor ?? Colors.grey),
-                      const SizedBox(width: 6),
-                      Expanded(
-                        child: TextField(
-                          controller: _searchController,
-                          style: TextStyle(
-                              fontSize: 13, color: theme.darkTextColor),
-                          cursorColor: primary,
-                          decoration: InputDecoration(
-                            isDense: true,
-                            border: InputBorder.none,
-                            hintText: TIM_t("搜索"),
-                            hintStyle: TextStyle(
-                                fontSize: 13,
-                                color: theme.weakTextColor ?? Colors.grey),
-                          ),
-                          onChanged: (value) {
-                            setState(() {
-                              _keyword = value;
-                            });
-                          },
-                        ),
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+          child: KCard(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+            child: Row(
+              children: [
+                Icon(Icons.search,
+                    size: 18, color: AppColors.weakTextOf(context)),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: TextField(
+                    controller: _searchController,
+                    style: TextStyle(
+                      fontSize: 14,
+                      color: AppColors.onSurfaceOf(context),
+                    ),
+                    cursorColor: primary,
+                    decoration: InputDecoration(
+                      isDense: true,
+                      border: InputBorder.none,
+                      enabledBorder: InputBorder.none,
+                      focusedBorder: InputBorder.none,
+                      hintText: TIM_t('搜索会话'),
+                      hintStyle: TextStyle(
+                        fontSize: 14,
+                        color: AppColors.weakTextOf(context),
                       ),
-                    ],
+                    ),
+                    onChanged: (value) =>
+                        setState(() => _keyword = value.trim()),
                   ),
                 ),
-              ),
-              const SizedBox(width: 8),
-              _RoundIconButton(
-                icon: Icons.add,
-                color: primary,
-                onTap: _showPlusMenu,
-              ),
-            ],
+                if (_keyword.isNotEmpty)
+                  InkWell(
+                    onTap: () {
+                      _searchController.clear();
+                      setState(() => _keyword = '');
+                    },
+                    child: Icon(Icons.close,
+                        size: 16, color: AppColors.weakTextOf(context)),
+                  ),
+              ],
+            ),
           ),
         ),
         Expanded(
           child: list.isEmpty
-              ? _EmptyHint(text: TIM_t("暂无会话"))
+              ? KEmptyState(
+                  icon: _keyword.isEmpty
+                      ? Icons.chat_bubble_outline
+                      : Icons.search_off,
+                  title: _keyword.isEmpty
+                      ? TIM_t('暂无会话')
+                      : TIM_t('没有找到匹配的会话'),
+                  subtitle: _keyword.isEmpty ? TIM_t('发起一个聊天吧') : null,
+                  primary: primary,
+                )
               : ListView.builder(
-                  padding: const EdgeInsets.only(bottom: 12),
+                  padding: const EdgeInsets.only(bottom: 16),
                   itemCount: list.length,
-                  itemBuilder: (context, index) {
-                    return _buildItem(list[index], theme, primary, isDark);
-                  },
+                  itemBuilder: (context, index) =>
+                      _buildItem(list[index], primary),
                 ),
         ),
       ],
     );
   }
 
-  Widget _buildItem(
-    V2TimConversation conversation,
-    dynamic theme,
-    Color primary,
-    bool isDark,
-  ) {
+  Widget _buildItem(V2TimConversation conversation, Color primary) {
     final selected = conversation.conversationID == _selectedId;
     final name = conversation.showName ??
         (conversation.type == 1
@@ -336,24 +301,26 @@ class _ConversationState extends State<Conversation> {
         '';
     final unread = conversation.unreadCount ?? 0;
     final preview = _previewText(conversation);
+    final weak = AppColors.weakTextOf(context);
 
-    return GestureDetector(
-      onLongPress: () => _showItemMenu(conversation),
-      onSecondaryTap: () => _showItemMenu(conversation),
-      child: InkWell(
-        onTap: () => _handleTap(conversation),
-        child: Container(
-          color: selected ? primary.withOpacity(0.10) : Colors.transparent,
-          padding: const EdgeInsets.fromLTRB(12, 9, 12, 9),
+    return KCard(
+      margin: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+      padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 11),
+      borderColor: selected ? primary : null,
+      child: GestureDetector(
+        onLongPress: () => _showItemMenu(conversation),
+        onSecondaryTap: () => _showItemMenu(conversation),
+        child: InkWell(
+          onTap: () => _handleTap(conversation),
           child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.center,
             children: [
               Stack(
                 clipBehavior: Clip.none,
                 children: [
                   SizedBox(
-                    width: 42,
-                    height: 42,
+                    width: 46,
+                    height: 46,
                     child: Avatar(
                       faceUrl: conversation.faceUrl ?? '',
                       showName: name,
@@ -371,25 +338,24 @@ class _ConversationState extends State<Conversation> {
                           color: const Color(0xFFFF584C),
                           borderRadius: BorderRadius.circular(9),
                           border: Border.all(
-                            color: theme.weakBackgroundColor ?? AppColors.surfaceOf(context),
+                            color: AppColors.surfaceOf(context),
                             width: 1.5,
                           ),
                         ),
-                        child: Center(
-                          child: Text(
-                            unread > 99 ? '99+' : '$unread',
-                            style: const TextStyle(
-                              color: AppColors.onPrimary,
-                              fontSize: 10,
-                              fontWeight: FontWeight.w600,
-                            ),
+                        alignment: Alignment.center,
+                        child: Text(
+                          unread > 99 ? '99+' : '$unread',
+                          style: const TextStyle(
+                            color: AppColors.onPrimary,
+                            fontSize: 10,
+                            fontWeight: FontWeight.w600,
                           ),
                         ),
                       ),
                     ),
                 ],
               ),
-              const SizedBox(width: 10),
+              const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -397,8 +363,7 @@ class _ConversationState extends State<Conversation> {
                     Row(
                       children: [
                         if (conversation.isPinned == true) ...[
-                          Icon(Icons.push_pin,
-                              size: 12, color: theme.weakTextColor),
+                          Icon(Icons.push_pin, size: 12, color: weak),
                           const SizedBox(width: 4),
                         ],
                         Expanded(
@@ -407,39 +372,30 @@ class _ConversationState extends State<Conversation> {
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
-                              fontSize: 14.5,
+                              fontSize: 15,
                               fontWeight: FontWeight.w600,
-                              color: theme.darkTextColor,
+                              color: AppColors.onSurfaceOf(context),
                             ),
                           ),
                         ),
                         const SizedBox(width: 8),
                         Text(
                           _timeText(conversation.lastMessage?.timestamp),
-                          style: TextStyle(
-                            fontSize: 11,
-                            color: theme.weakTextColor,
-                          ),
+                          style: TextStyle(fontSize: 11, color: weak),
                         ),
                       ],
                     ),
-                    const SizedBox(height: 4),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            preview,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 12.5,
-                              color: unread > 0
-                                  ? (theme.darkTextColor ?? Colors.black)
-                                  : theme.weakTextColor,
-                            ),
-                          ),
-                        ),
-                      ],
+                    const SizedBox(height: 5),
+                    Text(
+                      preview,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        color: unread > 0
+                            ? AppColors.onSurfaceOf(context)
+                            : weak,
+                      ),
                     ),
                   ],
                 ),
@@ -447,36 +403,6 @@ class _ConversationState extends State<Conversation> {
             ],
           ),
         ),
-      ),
-    );
-  }
-}
-
-class _RoundIconButton extends StatelessWidget {
-  final IconData icon;
-  final Color color;
-  final VoidCallback onTap;
-
-  const _RoundIconButton({
-    Key? key,
-    required this.icon,
-    required this.color,
-    required this.onTap,
-  }) : super(key: key);
-
-  @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(20),
-      child: Container(
-        width: 34,
-        height: 34,
-        decoration: BoxDecoration(
-          color: color.withOpacity(0.10),
-          shape: BoxShape.circle,
-        ),
-        child: Icon(icon, size: 18, color: color),
       ),
     );
   }

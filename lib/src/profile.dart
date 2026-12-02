@@ -3,7 +3,6 @@
 import 'package:provider/provider.dart';
 import 'package:flutter/material.dart';
 import 'package:tencent_chat_i18n_tool/tencent_chat_i18n_tool.dart';
-import 'package:tencent_cloud_chat_demo/src/about.dart';
 import 'package:tencent_cloud_chat_demo/src/avatar_select_page.dart';
 import 'package:tencent_cloud_chat_demo/src/my_profile_detail.dart';
 import 'package:tencent_cloud_chat_demo/src/pages/skin/skin_page.dart';
@@ -24,6 +23,7 @@ import 'package:tencent_cloud_chat_demo/src/provider/login_user_Info.dart';
 import 'package:tencent_cloud_chat_demo/src/provider/theme.dart';
 import 'package:tencent_cloud_chat_demo/src/widgets/theme_profile_widgets.dart';
 import 'package:tencent_cloud_chat_demo/src/routes.dart';
+import 'package:tencent_cloud_chat_demo/utils/account_deletion.dart';
 import 'package:tencent_cloud_chat_demo/utils/file_transfer/file_transfer_service.dart';
 import 'package:tencent_cloud_chat_demo/utils/secure_channel/encryption_service.dart';
 import 'package:tencent_cloud_chat_demo/utils/theme.dart';
@@ -224,15 +224,17 @@ class _ProfileState extends State<MyProfile> {
                     ],
                   ),
                   ProfileSection(
-                    title: TIM_t("关于"),
+                    title: TIM_t("账号"),
                     rows: [
                       ProfileRow(
-                        icon: Icons.info_outline,
-                        label: TIM_t("关于腾讯云 · IM"),
-                        onTap: () => Navigator.push(
+                        icon: Icons.person_off_outlined,
+                        label: TIM_t("注销账号"),
+                        description: TIM_t("注销后账号数据将被永久删除，且无法找回"),
+                        danger: true,
+                        showArrow: false,
+                        onTap: () => showDeleteAccountDialog(
                           context,
-                          MaterialPageRoute(
-                              builder: (context) => const About()),
+                          userID: loginUserInfo.userID ?? "",
                         ),
                       ),
                     ],

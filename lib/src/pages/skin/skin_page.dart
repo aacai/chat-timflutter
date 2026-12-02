@@ -1,82 +1,272 @@
 import 'package:flutter/material.dart';
-import 'package:tencent_cloud_chat_demo/utils/app_colors.dart';
 import 'package:provider/provider.dart';
+
 import 'package:tencent_chat_i18n_tool/tencent_chat_i18n_tool.dart';
 import 'package:tencent_cloud_chat_demo/src/provider/theme.dart';
+import 'package:tencent_cloud_chat_demo/src/widgets/keeda_components.dart';
+import 'package:tencent_cloud_chat_demo/utils/app_colors.dart';
 import 'package:tencent_cloud_chat_demo/utils/theme.dart';
-import 'package:tencent_cloud_chat_uikit/tencent_cloud_chat_uikit.dart';
-import 'package:tencent_cloud_chat_uikit/theme/tui_theme.dart';
 import 'package:tencent_cloud_chat_uikit/theme/color.dart';
 import 'package:tencent_cloud_chat_uikit/ui/utils/screen_utils.dart';
 
 class SkinPage extends StatelessWidget {
   const SkinPage({Key? key}) : super(key: key);
 
-  List<Widget> skinBuilder() => ThemeType.values
-      .map((type) => SkinCube(
-            currentThemeType: type,
-          ))
-      .toList();
-
-  /// 夜间模式三选一，桌面与移动布局共用。
-  Widget darkModeSection(BuildContext context, TUITheme theme) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-          child: Text(
-            TIM_t("夜间模式"),
-            style: TextStyle(
-              fontSize: 15,
-              color: theme.darkTextColor,
-              fontWeight: FontWeight.w600,
-            ),
+  Widget _buildPreview(Color primary, Color lightPrimary, String themeName) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
+      child: Container(
+        height: 132,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(18),
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [lightPrimary, primary],
           ),
         ),
-        Container(
-          margin: const EdgeInsets.symmetric(horizontal: 16),
-          padding: const EdgeInsets.all(4),
-          decoration: BoxDecoration(
-            color: theme.weakDividerColor,
-            borderRadius: BorderRadius.circular(10),
+        child: Stack(
+          children: [
+            Positioned(
+              left: 20,
+              top: 20,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    TIM_t('当前皮肤'),
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: AppColors.onPrimaryWeak,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    themeName,
+                    style: const TextStyle(
+                      fontSize: 24,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.onPrimary,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Positioned(
+              right: 20,
+              bottom: 18,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                decoration: BoxDecoration(
+                  color: AppColors.onPrimaryFaint,
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(
+                    color: AppColors.onPrimary.withOpacity(0.35),
+                    width: 0.8,
+                  ),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(Icons.check,
+                        size: 14, color: AppColors.onPrimary),
+                    const SizedBox(width: 4),
+                    Text(
+                      TIM_t('使用中'),
+                      style: const TextStyle(
+                        fontSize: 11,
+                        color: AppColors.onPrimary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildDarkModeSection(
+    BuildContext context,
+    DefaultThemeData themeData,
+    Color primary,
+  ) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(left: 4, bottom: 10),
+            child: Text(
+              TIM_t('夜间模式'),
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                color: AppColors.weakTextOf(context),
+              ),
+            ),
           ),
-          child: Row(
-            children: DarkModeType.values
-                .map((mode) => Expanded(
-                      child: GestureDetector(
-                        onTap: () {
-                          Provider.of<DefaultThemeData>(context, listen: false)
-                              .darkMode = mode;
-                        },
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(vertical: 10),
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(8),
-                            color: Provider.of<DefaultThemeData>(context)
-                                        .darkMode ==
-                                    mode
-                                ? (theme.primaryColor ??
-                                    CommonColor.primaryColor)
-                                : Colors.transparent,
-                          ),
-                          child: Center(
-                            child: Text(
-                              mode.label,
-                              style: TextStyle(
-                                fontSize: 14,
-                                color: Provider.of<DefaultThemeData>(context)
-                                            .darkMode ==
-                                        mode
-                                    ? AppColors.onPrimary
-                                    : theme.weakTextColor,
-                              ),
-                            ),
+          KCard(
+            padding: const EdgeInsets.all(4),
+            child: Row(
+              children: DarkModeType.values.map((mode) {
+                final selected = themeData.darkMode == mode;
+                return Expanded(
+                  child: Material(
+                    color: selected ? primary : Colors.transparent,
+                    borderRadius: BorderRadius.circular(12),
+                    child: InkWell(
+                      onTap: () => themeData.darkMode = mode,
+                      borderRadius: BorderRadius.circular(12),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(vertical: 11),
+                        alignment: Alignment.center,
+                        child: Text(
+                          mode.label,
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight:
+                                selected ? FontWeight.w600 : FontWeight.normal,
+                            color: selected
+                                ? AppColors.onPrimary
+                                : AppColors.weakTextOf(context),
                           ),
                         ),
                       ),
-                    ))
-                .toList(),
+                    ),
+                  ),
+                );
+              }).toList(),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildThemeCard(
+    BuildContext context,
+    ThemeType type,
+    ThemeType selected,
+    Color primary,
+  ) {
+    final base = DefTheme.defaultTheme[type]!;
+    final light = base.lightPrimaryColor ?? CommonColor.lightPrimaryColor;
+    final dark = base.primaryColor ?? CommonColor.primaryColor;
+    final isSelected = selected == type;
+    final name = TIM_t(DefTheme.defaultThemeName[type] ?? '');
+
+    return GestureDetector(
+      onTap: () {
+        if (!isSelected) {
+          Provider.of<DefaultThemeData>(context, listen: false)
+              .currentThemeType = type;
+        }
+      },
+      child: Container(
+        height: 128,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(16),
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [light, dark],
+          ),
+          border: Border.all(
+            color: isSelected ? primary : Colors.transparent,
+            width: isSelected ? 2 : 0,
+          ),
+        ),
+        child: Stack(
+          children: [
+            if (isSelected)
+              const Positioned(
+                top: 10,
+                right: 10,
+                child: Icon(Icons.check_circle,
+                    size: 22, color: AppColors.onPrimary),
+              ),
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              child: Container(
+                height: 36,
+                decoration: BoxDecoration(
+                  color: Colors.black.withOpacity(0.28),
+                  borderRadius: const BorderRadius.vertical(
+                    bottom: Radius.circular(15),
+                  ),
+                ),
+                alignment: Alignment.center,
+                child: Text(
+                  name,
+                  style: const TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.onPrimary,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _content(BuildContext context, bool isWide) {
+    final themeData = Provider.of<DefaultThemeData>(context);
+    final theme = themeData.theme;
+    final primary = theme.primaryColor ?? CommonColor.primaryColor;
+    final lightPrimary = theme.lightPrimaryColor ?? CommonColor.lightPrimaryColor;
+    final themeName =
+        TIM_t(DefTheme.defaultThemeName[themeData.currentThemeType] ?? '');
+
+    return ListView(
+      padding: const EdgeInsets.only(bottom: 24),
+      children: [
+        _buildPreview(primary, lightPrimary, themeName),
+        _buildDarkModeSection(context, themeData, primary),
+        const SizedBox(height: 22),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 20),
+          child: Text(
+            TIM_t('主题色'),
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+              color: AppColors.weakTextOf(context),
+            ),
+          ),
+        ),
+        const SizedBox(height: 12),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final width = isWide ? 180.0 : (constraints.maxWidth - 16) / 2;
+              return Wrap(
+                spacing: 16,
+                runSpacing: 16,
+                children: ThemeType.values
+                    .map(
+                      (type) => SizedBox(
+                        width: width,
+                        child: _buildThemeCard(
+                          context,
+                          type,
+                          themeData.currentThemeType,
+                          primary,
+                        ),
+                      ),
+                    )
+                    .toList(),
+              );
+            },
           ),
         ),
       ],
@@ -85,151 +275,29 @@ class SkinPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Provider.of<DefaultThemeData>(context).theme;
-
-    return TUIKitScreenUtils.getDeviceWidget(
-        context: context,
-        desktopWidget: SingleChildScrollView(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              darkModeSection(context, theme),
-              const SizedBox(height: 20),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.start,
-                children: skinBuilder()
-                    .map((e) => Container(
-                          margin: const EdgeInsets.only(right: 30),
-                          child: e,
-                        ))
-                    .toList(),
-              ),
-            ],
-          ),
-        ),
-        defaultWidget: Scaffold(
-            appBar: AppBar(
-              iconTheme: const IconThemeData(
-                color: AppColors.onPrimary,
-              ),
-              shadowColor: theme.weakDividerColor,
-              elevation: 1,
-              title: Text(
-                TIM_t("更换皮肤"),
-                style: const TextStyle(color: AppColors.onPrimary, fontSize: 17),
-              ),
-              flexibleSpace: Container(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(colors: [
-                    theme.lightPrimaryColor ?? CommonColor.lightPrimaryColor,
-                    theme.primaryColor ?? CommonColor.primaryColor
-                  ]),
-                ),
-              ),
-            ),
-            body: Container(
-                padding: const EdgeInsets.only(top: 16),
-                height: MediaQuery.of(context).size.height,
-                width: MediaQuery.of(context).size.width,
-                color: theme.weakBackgroundColor,
-                child: SingleChildScrollView(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      darkModeSection(context, theme),
-                      const SizedBox(height: 20),
-                      Padding(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 16, vertical: 8),
-                        child: Text(
-                          TIM_t("主题色"),
-                          style: TextStyle(
-                            fontSize: 15,
-                            color: theme.darkTextColor,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ),
-                      Wrap(
-                        spacing: 16.0, // 主轴(水平)方向间距
-                        runSpacing: 16.0, // 纵轴（垂直）方向间距
-                        alignment: WrapAlignment.center, //沿主轴方向居中
-                        children: skinBuilder(),
-                      ),
-                    ],
-                  ),
-                ))));
-  }
-}
-
-class SkinCube extends StatelessWidget {
-  final ThemeType currentThemeType;
-
-  const SkinCube({Key? key, required this.currentThemeType}) : super(key: key);
-
-  onThemeChanged(BuildContext context, ThemeType type) {
-    if (currentThemeType != type) {
-      Provider.of<DefaultThemeData>(context, listen: false).currentThemeType =
-          currentThemeType;
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final themeType = Provider.of<DefaultThemeData>(context).currentThemeType;
-    final isWideScreen =
+    final isWide =
         TUIKitScreenUtils.getFormFactor(context) == DeviceType.Desktop;
 
-    return SizedBox(
-        height: 128,
-        width: MediaQuery.of(context).size.width * (isWideScreen ? 0.12 : 0.45),
-        child: GestureDetector(
-            onTap: () {
-              onThemeChanged(context, themeType);
-            },
-            child: DecoratedBox(
-                decoration: BoxDecoration(
-                  borderRadius: const BorderRadius.all(Radius.circular(8)),
-                  gradient: LinearGradient(colors: [
-                    DefTheme.defaultTheme[currentThemeType]!
-                            .lightPrimaryColor ??
-                        CommonColor.lightPrimaryColor,
-                    DefTheme.defaultTheme[currentThemeType]!.primaryColor ??
-                        CommonColor.primaryColor
-                  ]),
-                ),
-                child: Stack(
-                  children: [
-                    Positioned(
-                      top: 0,
-                      right: 0,
-                      child: Checkbox(
-                          onChanged: (bool? value) {
-                            if (value != null && value == true) {
-                              onThemeChanged(context, themeType);
-                            }
-                          },
-                          value: themeType == currentThemeType,
-                          side: const BorderSide(color: AppColors.onPrimary, width: 1),
-                          shape: const CircleBorder()),
-                    ),
-                    Positioned(
-                        bottom: 0,
-                        child: Container(
-                            width: MediaQuery.of(context).size.width *
-                                (isWideScreen ? 0.12 : 0.45),
-                            height: 32,
-                            decoration: BoxDecoration(
-                                color: Colors.black.withAlpha(64),
-                                borderRadius: const BorderRadius.vertical(
-                                    bottom: Radius.circular(8))),
-                            child: Center(
-                                child: Text(
-                                    TIM_t(DefTheme
-                                        .defaultThemeName[currentThemeType]!),
-                                    style: const TextStyle(
-                                        color: AppColors.onPrimary, fontSize: 16)))))
-                  ],
-                ))));
+    if (isWide) return _content(context, true);
+
+    return Scaffold(
+      backgroundColor: AppColors.surfaceOf(context),
+      appBar: AppBar(
+        elevation: 0,
+        scrolledUnderElevation: 0,
+        backgroundColor: AppColors.surfaceOf(context),
+        centerTitle: true,
+        iconTheme: IconThemeData(color: AppColors.onSurfaceOf(context)),
+        title: Text(
+          TIM_t('更换皮肤'),
+          style: TextStyle(
+            fontSize: 17,
+            fontWeight: FontWeight.w600,
+            color: AppColors.onSurfaceOf(context),
+          ),
+        ),
+      ),
+      body: _content(context, false),
+    );
   }
 }

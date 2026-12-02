@@ -1,7 +1,5 @@
-import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tencent_chat_i18n_tool/tools/i18n_tool.dart';
 import 'package:tencent_cloud_chat_demo/src/pages/cross_platform/wide_screen/about_us.dart';
 import 'package:tencent_cloud_chat_demo/src/pages/cross_platform/wide_screen/contact_us.dart';
@@ -9,9 +7,9 @@ import 'package:tencent_cloud_chat_demo/src/provider/local_setting.dart';
 import 'package:tencent_cloud_chat_demo/src/provider/login_user_Info.dart';
 import 'package:tencent_cloud_chat_demo/src/provider/theme.dart';
 import 'package:tencent_cloud_chat_demo/src/routes.dart';
+import 'package:tencent_cloud_chat_demo/utils/account_deletion.dart';
 import 'package:tencent_cloud_chat_demo/utils/app_colors.dart';
 import 'package:tencent_cloud_chat_demo/utils/auto_login_store.dart';
-import 'package:tencent_cloud_chat_demo/utils/request.dart';
 import 'package:tencent_cloud_chat_demo/utils/theme.dart';
 import 'package:tencent_cloud_chat_demo/utils/toast.dart';
 import 'package:tencent_cloud_chat_sdk/models/v2_tim_user_full_info.dart'
@@ -147,33 +145,13 @@ class SettingsState extends State<Settings> {
     }
 
     _handleDeregister() async {
-      Future<SharedPreferences> _prefs = SharedPreferences.getInstance();
-      SharedPreferences prefs = await _prefs;
-      String token = prefs.getString("smsLoginToken") ?? "";
-      String userID = prefs.getString("smsLoginUserID") ?? "";
-      String appID = prefs.getString("sdkAppId") ?? "";
-
-      Response<Map<String, dynamic>> data = await appRequest(
-          path:
-              "/base/v1/auth_users/user_delete?apaasUserId=$userID&userId=$userID&token=$token&apaasAppId=$appID",
-          method: "get",
-          data: <String, dynamic>{
-            "apaasUserId": userID,
-            "userId": userID,
-            "token": token,
-            "apaasAppId": appID
-          });
-
-      Map<String, dynamic> res = data.data!;
-      int errorCode = res['errorCode'];
-      String? codeStr = res['codeStr'];
-
-      if (errorCode == 0) {
+      final error = await deleteCurrentAccount();
+      if (error == null) {
         ToastUtils.toast((TIM_t("账户注销成功！")));
         _handleLogout(context);
       } else {
-        ToastUtils.log(codeStr);
-        ToastUtils.toast(codeStr ?? "");
+        ToastUtils.log(error);
+        ToastUtils.toast(error);
       }
     }
 
@@ -190,7 +168,8 @@ class SettingsState extends State<Settings> {
           });
     }
 
-    Widget switchCheckBox(bool value, String name, String description, ValueChanged<bool> onChange) {
+    Widget switchCheckBox(bool value, String name, String description,
+        ValueChanged<bool> onChange) {
       return Row(
         children: [
           Checkbox(
@@ -228,7 +207,8 @@ class SettingsState extends State<Settings> {
                 SizedBox(
                   width: 40,
                   height: 40,
-                  child: Avatar(faceUrl: loginUserInfo.faceUrl ?? "", showName: ""),
+                  child: Avatar(
+                      faceUrl: loginUserInfo.faceUrl ?? "", showName: ""),
                 ),
                 const SizedBox(width: 10),
                 Column(
@@ -237,12 +217,15 @@ class SettingsState extends State<Settings> {
                     if (loginUserInfo.nickName != null)
                       SelectableText(
                         loginUserInfo.nickName!,
-                        style: TextStyle(color: theme.darkTextColor, fontSize: 16),
+                        style:
+                            TextStyle(color: theme.darkTextColor, fontSize: 16),
                       ),
                     const SizedBox(
                       height: 4,
                     ),
-                    SelectableText("ID: ${loginUserInfo.userID ?? " "}", style: TextStyle(color: theme.weakTextColor, fontSize: 14)),
+                    SelectableText("ID: ${loginUserInfo.userID ?? " "}",
+                        style: TextStyle(
+                            color: theme.weakTextColor, fontSize: 14)),
                   ],
                 ),
               ],
@@ -267,11 +250,14 @@ class SettingsState extends State<Settings> {
                     onPressed: () {
                       _confirmIfDeregister();
                     },
-                    child: Text(TIM_t("注销账户"), style: TextStyle(color: theme.darkTextColor))),
+                    child: Text(TIM_t("注销账户"),
+                        style: TextStyle(color: theme.darkTextColor))),
               ],
             ),
             Text(
-              TIM_t_para("注销后，您将无法使用当前账号，相关数据也将删除且无法找回。当前账号ID: {{option1}}", "注销后，您将无法使用当前账号，相关数据也将删除且无法找回。当前账号ID: $option1")(option1: option1),
+              TIM_t_para("注销后，您将无法使用当前账号，相关数据也将删除且无法找回。当前账号ID: {{option1}}",
+                      "注销后，您将无法使用当前账号，相关数据也将删除且无法找回。当前账号ID: $option1")(
+                  option1: option1),
               style: TextStyle(color: theme.weakTextColor, fontSize: 12),
             ),
             title(TIM_t("界面"), true),
@@ -350,11 +336,14 @@ class SettingsState extends State<Settings> {
             ),
             title(TIM_t("通用"), true),
             secondTitle(TIM_t("消息"), true),
-            switchCheckBox(readStatus, TIM_t("消息阅读状态"), TIM_t("关闭后，您收发的消息均不带消息阅读状态，您将无法看到对方是否已读，同时对方也无法看到你是否已读。"), (value) {
+            switchCheckBox(readStatus, TIM_t("消息阅读状态"),
+                TIM_t("关闭后，您收发的消息均不带消息阅读状态，您将无法看到对方是否已读，同时对方也无法看到你是否已读。"),
+                (value) {
               localSetting.isShowReadingStatus = value;
             }),
             secondTitle(TIM_t("联系人"), false),
-            switchCheckBox(onlineStatus, TIM_t("显示在线状态"), TIM_t("关闭后，您将不可以在会话列表和通讯录中看到好友在线或离线的状态提示。"), (value) {
+            switchCheckBox(onlineStatus, TIM_t("显示在线状态"),
+                TIM_t("关闭后，您将不可以在会话列表和通讯录中看到好友在线或离线的状态提示。"), (value) {
               localSetting.isShowOnlineStatus = value;
             }),
             title(TIM_t("关于"), true),
@@ -373,7 +362,8 @@ class SettingsState extends State<Settings> {
                           height: MediaQuery.of(context).size.height * 0.6,
                           child: (closeFunc) => AboutUs(closeFunc: closeFunc));
                     },
-                    child: Text(TIM_t("查看详情"), style: TextStyle(color: theme.darkTextColor))),
+                    child: Text(TIM_t("查看详情"),
+                        style: TextStyle(color: theme.darkTextColor))),
                 const SizedBox(
                   width: 20,
                 ),
@@ -387,9 +377,11 @@ class SettingsState extends State<Settings> {
                           title: TIM_t("联系我们"),
                           width: MediaQuery.of(context).size.width * 0.6,
                           height: MediaQuery.of(context).size.height * 0.6,
-                          child: (closeFunc) => ContactUs(closeFunc: closeFunc));
+                          child: (closeFunc) =>
+                              ContactUs(closeFunc: closeFunc));
                     },
-                    child: Text(TIM_t("联系我们"), style: TextStyle(color: theme.darkTextColor))),
+                    child: Text(TIM_t("联系我们"),
+                        style: TextStyle(color: theme.darkTextColor))),
               ],
             ),
             secondTitle(TIM_t("相关网站"), false),
@@ -398,33 +390,39 @@ class SettingsState extends State<Settings> {
                 OutlinedButton(
                     onPressed: () {
                       launchUrl(
-                        Uri.parse("https://www.tencentcloud.com/products/im?from=pub"),
+                        Uri.parse(
+                            "https://www.tencentcloud.com/products/im?from=pub"),
                         mode: LaunchMode.externalApplication,
                       );
                     },
-                    child: Text(TIM_t("官方网站"), style: TextStyle(color: theme.darkTextColor))),
+                    child: Text(TIM_t("官方网站"),
+                        style: TextStyle(color: theme.darkTextColor))),
                 const SizedBox(
                   width: 20,
                 ),
                 OutlinedButton(
                     onPressed: () {
                       launchUrl(
-                        Uri.parse("https://pub.dev/publishers/comm.qq.com/packages"),
+                        Uri.parse(
+                            "https://pub.dev/publishers/comm.qq.com/packages"),
                         mode: LaunchMode.externalApplication,
                       );
                     },
-                    child: Text(TIM_t("所有 SDK"), style: TextStyle(color: theme.darkTextColor))),
+                    child: Text(TIM_t("所有 SDK"),
+                        style: TextStyle(color: theme.darkTextColor))),
                 const SizedBox(
                   width: 20,
                 ),
                 OutlinedButton(
                     onPressed: () {
                       launchUrl(
-                        Uri.parse("https://github.com/TencentCloud/chat-demo-flutter"),
+                        Uri.parse(
+                            "https://github.com/TencentCloud/chat-demo-flutter"),
                         mode: LaunchMode.externalApplication,
                       );
                     },
-                    child: Text(TIM_t("源代码"), style: TextStyle(color: theme.darkTextColor))),
+                    child: Text(TIM_t("源代码"),
+                        style: TextStyle(color: theme.darkTextColor))),
               ],
             ),
             const SizedBox(
