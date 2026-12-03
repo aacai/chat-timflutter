@@ -47,6 +47,11 @@ class _FileMessageBubbleState extends State<FileMessageBubble> {
   static const double _desktopWidth = 312;
 
   int _progress = 0;
+  int _downloadedBytes = 0;
+  int _totalBytes = 0;
+  double _speedBytesPerSec = 0;
+  int _lastSpeedBytes = 0;
+  DateTime? _lastSpeedTick;
   bool _downloading = false;
   bool _finished = false;
   int _retryCount = 0;
@@ -158,7 +163,9 @@ class _FileMessageBubbleState extends State<FileMessageBubble> {
         return;
       }
       if (_downloading) {
-        ToastUtils.toast(TIM_t("正在下载中"));
+        ToastUtils.toast(
+          "${TIM_t("正在下载中")} $_progress% · ${_formatSpeed(_speedBytesPerSec)}",
+        );
         return;
       }
       _retryCount = 0;
@@ -196,11 +203,14 @@ class _FileMessageBubbleState extends State<FileMessageBubble> {
 
     _targetPath = await _nextTargetPath();
     _finished = false;
+    _progress = 0;
+    _downloadedBytes = 0;
+    _totalBytes = 0;
+    _speedBytesPerSec = 0;
+    _lastSpeedBytes = 0;
+    _lastSpeedTick = null;
     _addListener();
-    if (mounted) setState(() {
-      _downloading = true;
-      _progress = 0;
-    });
+    if (mounted) setState(() => _downloading = true);
     await _requestDownload(msgID, _targetPath);
   }
 
@@ -244,9 +254,28 @@ class _FileMessageBubbleState extends State<FileMessageBubble> {
           ToastUtils.toast(TIM_t("下载失败"));
           return;
         }
-        if (progress.totalSize > 0 && mounted) {
+        if (progress.totalSize > 0) {
+          _downloadedBytes = progress.currentSize;
+          _totalBytes = progress.totalSize;
           final value = (progress.currentSize / progress.totalSize * 100).floor().clamp(0, 99);
-          if (value > _progress) setState(() => _progress = value);
+          var changed = value != _progress;
+          _progress = value;
+
+          final now = DateTime.now();
+          _lastSpeedTick ??= now;
+          final elapsedMs = now.difference(_lastSpeedTick!).inMilliseconds;
+          if (elapsedMs >= 300) {
+            final delta = progress.currentSize - _lastSpeedBytes;
+            final instant = delta <= 0 ? 0.0 : delta / (elapsedMs / 1000);
+            final smoothed = _speedBytesPerSec == 0
+                ? instant
+                : _speedBytesPerSec * 0.6 + instant * 0.4;
+            changed = changed || (smoothed - _speedBytesPerSec).abs() > 1024;
+            _speedBytesPerSec = smoothed;
+            _lastSpeedBytes = progress.currentSize;
+            _lastSpeedTick = now;
+          }
+          if (changed && mounted) setState(() {});
         }
       },
     );
@@ -381,6 +410,17 @@ class _FileMessageBubbleState extends State<FileMessageBubble> {
       return (fileSize / 1024 / 1024).toStringAsFixed(2) + "MB";
     }
     return (fileSize / 1024 / 1024 / 1024).toStringAsFixed(2) + "GB";
+  }
+
+  String _formatSpeed(double bytesPerSec) {
+    if (bytesPerSec <= 0) return "--";
+    if (bytesPerSec >= 1024 * 1024) {
+      return "${(bytesPerSec / 1024 / 1024).toStringAsFixed(1)} MB/s";
+    }
+    if (bytesPerSec >= 1024) {
+      return "${(bytesPerSec / 1024).toStringAsFixed(0)} KB/s";
+    }
+    return "${bytesPerSec.round()} B/s";
   }
 
   BorderRadius _bubbleRadius(bool isSelf) {
@@ -519,14 +559,36 @@ class _FileMessageBubbleState extends State<FileMessageBubble> {
             ),
             if (_downloading) ...[
               const SizedBox(height: 10),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(6),
-                child: LinearProgressIndicator(
-                  minHeight: 5,
-                  value: _progress / 100,
-                  backgroundColor: primary.withValues(alpha: 0.1),
-                  valueColor: AlwaysStoppedAnimation(primary),
-                ),
+              Row(
+                children: [
+                  Expanded(
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(6),
+                      child: LinearProgressIndicator(
+                        minHeight: 6,
+                        value: _progress / 100,
+                        backgroundColor: primary.withValues(alpha: 0.1),
+                        valueColor: AlwaysStoppedAnimation(primary),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    "$_progress%",
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: primary,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 5),
+              Text(
+                "${_downloadedBytes > 0 ? _formatSize(_downloadedBytes) : "0 B"} / "
+                "${_totalBytes > 0 ? _formatSize(_totalBytes) : "--"}  ·  "
+                "${_formatSpeed(_speedBytesPerSec)}",
+                style: TextStyle(fontSize: 11, color: subtitle),
               ),
             ],
             const SizedBox(height: 10),
