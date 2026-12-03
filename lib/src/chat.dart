@@ -704,8 +704,10 @@ class _ChatState extends State<Chat> {
         }, didGetHistoricalMessageList: (List<V2TimMessage> messageList) async {
           // 上次没合并完的传输，进会话时补齐分片继续合并。
           for (final message in messageList) {
-            _feedChunkMessage(message);
+            await FileTransferService.instance.onChunkMessage(message);
           }
+          // 历史里已被清理但快照还在的分片，按消息 ID 重新拉取。
+          await FileTransferService.instance.retryPending();
           // 历史消息入站解密（异步钩子，可解密）。
           return await Future.wait(messageList.map(_decryptIncoming));
         }, messageShouldMount: (V2TimMessage message) {

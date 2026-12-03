@@ -7,8 +7,10 @@ enum ConnectStatus{
   connecting
 }
 
-/// 大文件分片大小预设（MB），上限低于 UIKit 的 100M 单文件限制，避免单片超限。
+/// 大文件分片大小预设（MB）。发送端可配置；接收端按每条消息头里的 chunkSize
+/// 自适应，双方设置不同也能正确合并。
 const List<int> chunkSizePresetsMB = [10, 30, 90];
+const int defaultChunkSizeMB = 90;
 
 class LocalSetting with ChangeNotifier {
   final Future<SharedPreferences> _prefs = SharedPreferences.getInstance();
@@ -25,7 +27,7 @@ class LocalSetting with ChangeNotifier {
   /// Interface Language
   String? _language;
 
-  /// 大文件分片大小（MB），默认 90。
+  /// 大文件分片大小（MB），默认 10。
   int? _chunkSizeMB;
 
   ConnectStatus get connectStatus => _connectStatus ?? ConnectStatus.success;
@@ -64,12 +66,19 @@ class LocalSetting with ChangeNotifier {
     updateSettingsToLocal("isShowOnlineStatus", value);
   }
 
-  int get chunkSizeMB => _chunkSizeMB ?? chunkSizePresetsMB.last;
+  int get chunkSizeMB {
+    final value = _chunkSizeMB ?? defaultChunkSizeMB;
+    if (chunkSizePresetsMB.contains(value)) return value;
+    // 非预设档位自动夹到最接近的合法值。
+    return chunkSizePresetsMB.reduce((a, b) =>
+        (a - value).abs() <= (b - value).abs() ? a : b);
+  }
 
   set chunkSizeMB(int value) {
-    _chunkSizeMB = value;
+    final safe = chunkSizePresetsMB.contains(value) ? value : defaultChunkSizeMB;
+    _chunkSizeMB = safe;
     notifyListeners();
-    _prefs.then((prefs) => prefs.setInt("chunkSizeMB", value));
+    _prefs.then((prefs) => prefs.setInt("chunkSizeMB", safe));
   }
 
   loadSettingsFromLocal() async {
