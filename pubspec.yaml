@@ -87,6 +87,12 @@ dependency_overrides:
   # 当前 AGP 8.9.1 / Gradle 8.12 编不过，钉回最后一个 Groovy DSL 版本。
   image_picker_android: 0.8.12+21
 
+  # uikit 的消息右键菜单使用 SuperTooltip，原包默认带半透明白色背景遮罩，
+  # 会让菜单和内容都发白看不清。本地副本只把 outsideBackgroundColor 改为透明，
+  # 保留点击外部关闭行为。
+  tencent_super_tooltip:
+    path: third_party/tencent_super_tooltip
+
   # If you running this sample app on Flutter 3.24 or 3.27, please modify extended_text: ^14.0.0
   # extended_text: ^14.0.0
 
