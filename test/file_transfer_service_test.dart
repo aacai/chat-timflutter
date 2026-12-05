@@ -4,6 +4,7 @@ import 'package:tencent_cloud_chat_demo/utils/file_transfer/file_transfer_servic
 
 ChunkHeader _header({int index = 0, int totalChunks = 4}) => ChunkHeader(
       fileId: "f1",
+      conversationID: "c2c_test",
       fileName: "movie.mp4",
       fileSize: 300 * 1024 * 1024,
       totalChunks: totalChunks,

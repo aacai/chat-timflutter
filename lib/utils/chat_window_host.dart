@@ -1,8 +1,9 @@
 // ignore_for_file: avoid_print, deprecated_member_use
 
+import 'dart:convert';
+
 import 'package:desktop_multi_window/desktop_multi_window.dart';
 import 'package:tencent_cloud_chat_demo/utils/secure_channel/encryption_service.dart';
-import 'package:tencent_cloud_chat_demo/utils/secure_channel/secure_channel.dart';
 import 'package:tencent_cloud_chat_sdk/enum/V2TimAdvancedMsgListener.dart';
 import 'package:tencent_cloud_chat_sdk/enum/history_msg_get_type_enum.dart';
 import 'package:tencent_cloud_chat_sdk/enum/message_elem_type.dart';
@@ -113,11 +114,15 @@ class ChatWindowHost {
     final userID = target.$1;
     final groupID = target.$2 ?? '';
 
-    final cipher = await EncryptionService.instance.encryptText(
-      peerUserID: groupID.isEmpty ? (userID ?? '') : '',
-      conversationID: conversationID,
-      plain: text,
-    );
+    late final String cipher;
+    try {
+      cipher = await EncryptionService.instance.encryptText(
+        conversationID: conversationID,
+        plain: text,
+      );
+    } catch (_) {
+      return {'ok': false, 'error': '加密失败，消息未发送'};
+    }
     final createRes = await _sdk.getMessageManager().createTextMessage(text: cipher);
     final message = createRes.data?.messageInfo;
     if (message == null) return {'ok': false};
@@ -238,16 +243,18 @@ class ChatWindowHost {
 
   Future<String> _plainText(
       V2TimMessage message, String raw, String conversationID) async {
-    if (!SecureChannel.looksEncrypted(raw) ||
-        !EncryptionService.isC2C(conversationID)) {
-      return raw;
-    }
+    if (raw.isEmpty) return raw;
     final msgID = message.msgID;
     if (msgID != null && _plaintextCache.containsKey(msgID)) {
       return _plaintextCache[msgID]!;
     }
-    return EncryptionService.instance
-        .decryptText(conversationID: conversationID, envelope: raw);
+    try {
+      final plain = await EncryptionService.instance
+          .decryptText(conversationID: conversationID, envelope: raw);
+      return utf8.decode(plain);
+    } catch (_) {
+      return '加密消息无法解密';
+    }
   }
 
   /// c2c_xxx -> (xxx, null)；group_xxx -> (null, xxx)

@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:tencent_cloud_chat_demo/utils/app_colors.dart';
+import 'package:tencent_cloud_chat_demo/utils/secure_channel/encryption_service.dart';
 import 'package:provider/provider.dart';
 import 'package:tencent_chat_i18n_tool/tencent_chat_i18n_tool.dart';
 import 'package:tencent_cloud_chat_demo/src/provider/login_user_Info.dart';
@@ -181,15 +182,20 @@ class _CreateGroup extends State<CreateGroup> {
 
   _sendMessageToNewlyCreatedGroup(String groupType, String groupID) async {
     final loginUserInfo = _coreInstance.loginUserInfo;
-    V2TimMsgCreateInfoResult? res = await _messageService.createCustomMessage(
-        data: json.encode(
-            {"businessID": "group_create",
-              "version": 4,
-              "opUser": loginUserInfo?.nickName ?? loginUserInfo!.userID,
-              "content": groupType == GroupType.Community ? "创建社群" : "创建群组",
-              "cmd": groupType == GroupType.Community ? 1 : 0}));
+    final payload = json.encode({
+      "businessID": "group_create",
+      "version": 4,
+      "opUser": loginUserInfo?.nickName ?? loginUserInfo!.userID,
+      "content": groupType == GroupType.Community ? "创建社群" : "创建群组",
+      "cmd": groupType == GroupType.Community ? 1 : 0,
+    });
+    final encrypted = await EncryptionService.instance.encryptText(
+      conversationID: 'group_$groupID',
+      plain: payload,
+    );
+    final res = await _messageService.createCustomMessage(data: encrypted);
     if (res != null) {
-      final sendMsgRes = await _messageService.sendMessage(
+      await _messageService.sendMessage(
           id: res.id!,
           groupID: groupID,
           receiver: '');

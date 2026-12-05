@@ -1,10 +1,12 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:tencent_chat_i18n_tool/tencent_chat_i18n_tool.dart';
 import 'package:tencent_cloud_chat_demo/utils/custom_message/calling_message/calling_message_data_provider.dart';
+import 'package:tencent_cloud_chat_demo/utils/secure_channel/encryption_service.dart';
 import 'package:tencent_cloud_chat_demo/utils/custom_message/calling_message/group_call_message_builder.dart';
 import 'package:tencent_cloud_chat_demo/utils/custom_message/calling_message/single_call_message_builder.dart';
 import 'package:tencent_cloud_chat_sdk/models/v2_tim_message.dart'
@@ -78,6 +80,43 @@ class _CustomMessageElemState extends State<CustomMessageElem> {
   bool isShowJumpState = false;
   bool isShining = false;
   bool isShowBorder = false;
+  String? _plainCustomData;
+
+  @override
+  void initState() {
+    super.initState();
+    _decryptCustomData();
+  }
+
+  Future<void> _decryptCustomData() async {
+    final data = widget.message.customElem?.data;
+    if (data == null || data.isEmpty) return;
+    final groupID = widget.message.groupID;
+    final userID = widget.message.userID;
+    final conversationID = groupID != null && groupID.isNotEmpty
+        ? 'group_$groupID'
+        : 'c2c_${userID ?? ''}';
+    try {
+      final plain = await EncryptionService.instance
+          .decryptText(conversationID: conversationID, envelope: data);
+      if (!mounted) return;
+      setState(() => _plainCustomData = utf8.decode(plain));
+    } catch (_) {
+      // 非 E2EE 信封（如通话原生信令）继续走原渲染逻辑。
+    }
+  }
+
+  String? _encryptedGroupCreateContent() {
+    final plain = _plainCustomData;
+    if (plain == null || plain.isEmpty) return null;
+    try {
+      final decoded = jsonDecode(plain);
+      if (decoded is Map && decoded['businessID'] == 'group_create') {
+        return decoded['content']?.toString() ?? TIM_t("群聊创建成功！");
+      }
+    } catch (_) {}
+    return null;
+  }
 
   _showJumpColor() {
     isShining = true;
@@ -112,13 +151,14 @@ class _CustomMessageElemState extends State<CustomMessageElem> {
     final linkMessage = getLinkMessage(customElem);
     final webLinkMessage = getWebLinkMessage(customElem);
 
-    if (customElem?.data == "group_create") {
+    final groupCreateContent = _encryptedGroupCreateContent();
+    if (groupCreateContent != null) {
       return renderMessageItem(
         Column(
           mainAxisAlignment: MainAxisAlignment.start,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(TIM_t(("群聊创建成功！"))),
+            Text(TIM_t(groupCreateContent)),
           ],
         ),
         theme,

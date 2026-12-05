@@ -15,6 +15,7 @@ final RegExp _md5Pattern = RegExp(r'^[0-9a-fA-F]{32}$');
 /// 单个分片的元信息，随消息的 cloudCustomData 一起下发，不放进文件名。
 class ChunkHeader {
   final String fileId;
+  final String conversationID;
   final String fileName;
   final int fileSize;
   final int totalChunks;
@@ -46,6 +47,7 @@ class ChunkHeader {
 
   const ChunkHeader({
     required this.fileId,
+    this.conversationID = '',
     required this.fileName,
     required this.fileSize,
     required this.totalChunks,
@@ -63,6 +65,7 @@ class ChunkHeader {
   Map<String, dynamic> _toJson() => {
         "v": chunkProtocolVersion,
         "fid": fileId,
+        "cid": conversationID,
         "name": fileName,
         "size": fileSize,
         "total": totalChunks,
@@ -94,6 +97,7 @@ class ChunkHeader {
         return null;
       }
       final fileId = json["fid"] as String? ?? "";
+      final conversationID = json["cid"] as String? ?? "";
       final fileSize = (json["size"] as num?)?.toInt() ?? 0;
       final totalChunks = (json["total"] as num?)?.toInt() ?? 0;
       final index = (json["idx"] as num?)?.toInt() ?? -1;
@@ -112,6 +116,7 @@ class ChunkHeader {
       final plainMd5 = json["pmd5"] as String? ?? "";
       final plainChunkSize = (json["psize"] as num?)?.toInt() ?? 0;
       if (fileId.isEmpty ||
+          conversationID.isEmpty ||
           fileSize <= 0 ||
           totalChunks <= 0 ||
           index < 0 ||
@@ -124,6 +129,7 @@ class ChunkHeader {
       }
       return ChunkHeader(
         fileId: fileId,
+        conversationID: conversationID,
         fileName: json["name"] as String? ?? "",
         fileSize: fileSize,
         totalChunks: totalChunks,
@@ -144,6 +150,7 @@ class ChunkHeader {
 
   ChunkHeader copyWith({
     String? fileId,
+    String? conversationID,
     String? fileName,
     int? fileSize,
     int? totalChunks,
@@ -159,6 +166,7 @@ class ChunkHeader {
   }) {
     return ChunkHeader(
       fileId: fileId ?? this.fileId,
+      conversationID: conversationID ?? this.conversationID,
       fileName: fileName ?? this.fileName,
       fileSize: fileSize ?? this.fileSize,
       totalChunks: totalChunks ?? this.totalChunks,
@@ -177,6 +185,7 @@ class ChunkHeader {
   /// 同一个文件的所有分片必须共用一套元信息，否则坚决不合并且报错。
   bool sameTransfer(ChunkHeader other) =>
       fileId == other.fileId &&
+      conversationID == other.conversationID &&
       fileName == other.fileName &&
       fileSize == other.fileSize &&
       totalChunks == other.totalChunks &&

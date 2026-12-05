@@ -23,6 +23,7 @@ List<ChunkHeader> _headers({
   return parts
       .map((part) => ChunkHeader(
             fileId: fileId,
+            conversationID: "c2c_test",
             fileName: name,
             fileSize: totalSize,
             totalChunks: parts.length,
@@ -54,6 +55,7 @@ void main() {
     test("encode/decode 往返一致", () {
       const header = ChunkHeader(
         fileId: "f1",
+        conversationID: "c2c_test",
         fileName: "报告.zip",
         fileSize: 1234567,
         totalChunks: 14,
@@ -90,6 +92,7 @@ void main() {
     test("缺校验字段的分片头被拒绝", () {
       const header = ChunkHeader(
         fileId: "f1",
+        conversationID: "c2c_test",
         fileName: "a.bin",
         fileSize: 100,
         totalChunks: 1,
@@ -205,6 +208,7 @@ void main() {
         wirePaths[part.index] = wirePath;
         headers.add(ChunkHeader(
           fileId: "fid",
+          conversationID: "c2c_test",
           fileName: "encrypted.bin",
           fileSize: bytes.length,
           totalChunks: parts.length,

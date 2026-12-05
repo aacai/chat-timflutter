@@ -258,20 +258,7 @@ class FileTransferService {
     }
     final fileName = p.basename(sourcePath);
 
-    if (fileSize < singleFileLimitBytes) {
-      await _sendPart(
-        controller: controller,
-        partPath: sourcePath,
-        fileName: fileName,
-        header: null,
-      );
-      return;
-    }
-
     final fileMd5 = await ChunkCodec.md5OfFile(sourcePath);
-    final peerUserID = EncryptionService.isC2C(conversationID)
-        ? _peerUserIDOf(conversationID)
-        : null;
     final fileId = ChunkCodec.newFileId(fileName, fileSize, fileMd5: fileMd5);
     final dir = await _workDir();
     final parts = await ChunkCodec.split(
@@ -287,36 +274,29 @@ class FileTransferService {
         final part = parts[i];
         // 这里进内存的是当前分片，不是整个文件；分片大小由设置页决定。
         final plainBytes = await File(part.path).readAsBytes();
-        final wireBytes = await EncryptionService.instance.encryptFile(
-          peerUserID: peerUserID ?? '',
+        final wireBytes = await EncryptionService.instance.encryptFileBytes(
+          conversationID: conversationID,
           context: fileId,
           data: plainBytes,
         );
-        final isEncrypted = !identical(wireBytes, plainBytes);
-        late final String partPath;
-        late final int partSize;
-        if (isEncrypted) {
-          partPath = p.join(dir.path, '$fileId.part${part.index}.enc');
-          await File(partPath).writeAsBytes(wireBytes);
-          generatedPaths.add(partPath);
-          partSize = wireBytes.length;
-        } else {
-          partPath = part.path;
-          partSize = part.size;
-        }
+        final partPath = p.join(dir.path, '$fileId.part${part.index}.enc');
+        await File(partPath).writeAsBytes(wireBytes);
+        generatedPaths.add(partPath);
+        final partSize = wireBytes.length;
         final msgID = await _sendPart(
           controller: controller,
           partPath: partPath,
           fileName: fileName,
           header: ChunkHeader(
             fileId: fileId,
+            conversationID: conversationID,
             fileName: fileName,
             fileSize: fileSize,
             totalChunks: parts.length,
             index: part.index,
             chunkSize: partSize,
             chunkMd5: part.md5,
-            encrypted: isEncrypted,
+            encrypted: true,
             fileMd5: fileMd5,
             wireMd5: ChunkCodec.md5OfBytes(wireBytes),
             plainMd5: part.md5,
@@ -343,15 +323,6 @@ class FileTransferService {
     } finally {
       await ChunkCodec.deleteChunks(generatedPaths);
     }
-  }
-
-  /// C2C 会话 ID 形如 c2c_<userID>，取出对端 userID；其它返回 null。
-  static String? _peerUserIDOf(String conversationID) {
-    const prefix = 'c2c_';
-    if (conversationID.startsWith(prefix) && conversationID.length > prefix.length) {
-      return conversationID.substring(prefix.length);
-    }
-    return null;
   }
 
   /// [header] 为空就是普通文件；非空时把气泡伪装成整个文件，并且只有第 0 片计入未读。
@@ -548,13 +519,12 @@ class FileTransferService {
         expected: ordered,
         chunkPathByIndex: transfer.paths,
         destinationPath: destination,
-        encrypted: transfer.encrypted,
-        decrypt: transfer.encrypted
-            ? (data) async => EncryptionService.instance.decryptFile(
-                  context: transfer.fileId,
-                  data: data,
-                )
-            : null,
+        encrypted: true,
+        decrypt: (data) => EncryptionService.instance.decryptFileBytes(
+              conversationID: transfer.conversationID,
+              context: transfer.fileId,
+              data: data,
+            ),
       );
       _records[transfer.fileId] = TransferRecord(
         fileId: transfer.fileId,
@@ -599,6 +569,7 @@ class FileTransferService {
 class _PendingTransfer {
   _PendingTransfer(ChunkHeader first)
       : fileId = first.fileId,
+        conversationID = first.conversationID,
         fileName = first.fileName,
         fileSize = first.fileSize,
         totalChunks = first.totalChunks,
@@ -622,6 +593,7 @@ class _PendingTransfer {
   }
 
   final String fileId;
+  final String conversationID;
   final String fileName;
   final int fileSize;
   final int totalChunks;
@@ -643,6 +615,7 @@ class _PendingTransfer {
   /// 同一下标收到内容不同的分片时，丢弃旧片段等待重新下载。
   bool absorb(ChunkHeader header) {
     if (header.fileId != fileId ||
+        header.conversationID != conversationID ||
         header.fileName != fileName ||
         header.fileSize != fileSize ||
         header.totalChunks != totalChunks ||
@@ -671,6 +644,7 @@ class _PendingTransfer {
 
   ChunkHeader _templateHeader() => ChunkHeader(
         fileId: fileId,
+        conversationID: conversationID,
         fileName: fileName,
         fileSize: fileSize,
         totalChunks: totalChunks,

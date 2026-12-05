@@ -1,5 +1,6 @@
 // ignore_for_file: unused_field, unused_element, avoid_print, deprecated_member_use
 
+import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
@@ -24,7 +25,6 @@ import 'package:tencent_cloud_chat_demo/utils/custom_message/calling_message/cal
 import 'package:tencent_cloud_chat_demo/utils/custom_message/custom_message_element.dart';
 import 'package:tencent_cloud_chat_demo/utils/file_transfer/file_transfer_service.dart';
 import 'package:tencent_cloud_chat_demo/utils/secure_channel/encryption_service.dart';
-import 'package:tencent_cloud_chat_demo/utils/secure_channel/secure_channel.dart';
 import 'package:tencent_cloud_chat_demo/utils/toast.dart';
 import 'package:tencent_cloud_chat_sdk/enum/group_type.dart';
 import 'package:tencent_cloud_chat_sdk/models/v2_tim_conversation.dart'
@@ -112,20 +112,22 @@ class _ChatState extends State<Chat> {
     super.dispose();
   }
 
-  /// 发送端加密文本：用对端公钥封套，密钥由会话 ID 派生；群聊或无公钥降级明文。
+  /// 发送端严格 E2EE v2：单聊/群聊全部加密，拿不到公钥则拒绝发送。
   /// 发送后把明文按 msgID 缓存，供本地显示，避免自己看到密文气泡。
   Future<void> _sendEncryptedText(String raw) async {
     final text = raw.trim();
     if (text.isEmpty) return;
     final conv = widget.selectedConversation;
-    final peerUserID = EncryptionService.isC2C(conv.conversationID ?? '')
-        ? conv.userID
-        : null;
-    final cipher = await EncryptionService.instance.encryptText(
-      peerUserID: peerUserID ?? '',
-      conversationID: conv.conversationID ?? '',
-      plain: text,
-    );
+    late final String cipher;
+    try {
+      cipher = await EncryptionService.instance.encryptText(
+        conversationID: conv.conversationID ?? '',
+        plain: text,
+      );
+    } catch (e) {
+      ToastUtils.toast(TIM_t("加密失败，消息未发送") + " $e");
+      return;
+    }
     final createRes = await _createTextMessage(cipher);
     final msg = createRes?.messageInfo;
     if (msg == null) {
@@ -241,25 +243,24 @@ class _ChatState extends State<Chat> {
     });
   }
 
-  /// 入站文本消息解密：仅 C2C 且带加密前缀才尝试；失败/无前缀原样返回，保证不丢消息。
+  /// 入站文本消息解密：严格 E2EE v2，解密失败只显示占位，不回退明文。
   Future<V2TimMessage> _decryptIncoming(V2TimMessage message) async {
     final text = message.textElem?.text;
+    if (text == null || text.isEmpty) return message;
     final convID = widget.selectedConversation.conversationID ?? '';
-    if (text == null ||
-        !SecureChannel.looksEncrypted(text) ||
-        !EncryptionService.isC2C(convID)) {
-      return message;
-    }
+
     // 发送端自己刚发出的加密文本：用本地明文缓存显示，避免看到密文气泡。
     final id = message.msgID;
     if (id != null && _myPlaintextCache.containsKey(id)) {
       message.textElem?.text = _myPlaintextCache[id];
       return message;
     }
-    final plain = await EncryptionService.instance
-        .decryptText(conversationID: convID, envelope: text);
-    if (plain != text) {
-      message.textElem?.text = plain;
+    try {
+      final plain = await EncryptionService.instance
+          .decryptText(conversationID: convID, envelope: text);
+      message.textElem?.text = utf8.decode(plain);
+    } catch (_) {
+      message.textElem?.text = TIM_t("加密消息无法解密");
     }
     return message;
   }
