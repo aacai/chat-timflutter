@@ -7,15 +7,21 @@ import 'package:tencent_cloud_chat_demo/src/chat.dart';
 import 'package:tencent_cloud_chat_demo/src/multi_platform_widget/search_entry/search_entry.dart';
 import 'package:tencent_cloud_chat_demo/src/multi_platform_widget/search_entry/search_entry_wide.dart';
 import 'package:tencent_cloud_chat_demo/src/provider/local_setting.dart';
+import 'package:tencent_cloud_chat_demo/src/provider/theme.dart';
 import 'package:tencent_cloud_chat_demo/utils/custom_message/custom_last_message.dart';
+import 'package:tencent_cloud_chat_demo/utils/secure_channel/encryption_service.dart';
+import 'package:tencent_cloud_chat_demo/utils/secure_channel/secure_channel.dart';
 import 'package:tencent_cloud_chat_demo/utils/user_guide.dart';
 import 'package:tencent_cloud_chat_sdk/enum/message_elem_type.dart';
 import 'package:tencent_cloud_chat_sdk/models/v2_tim_conversation.dart'
     if (dart.library.html) 'package:tencent_cloud_chat_sdk/web/compatible_models/v2_tim_conversation.dart';
+import 'package:tencent_cloud_chat_sdk/models/v2_tim_message.dart'
+    if (dart.library.html) 'package:tencent_cloud_chat_sdk/web/compatible_models/v2_tim_message.dart';
 import 'package:tencent_cloud_chat_uikit/tencent_cloud_chat_uikit.dart';
 import 'package:tencent_cloud_chat_uikit/theme/color.dart';
 import 'package:tencent_cloud_chat_uikit/ui/controller/tim_uikit_conversation_controller.dart';
 import 'package:tencent_cloud_chat_uikit/ui/utils/platform.dart';
+import 'package:tencent_cloud_chat_uikit/ui/utils/screen_utils.dart';
 
 GlobalKey<_ConversationState> conversationKey = GlobalKey();
 
@@ -153,6 +159,11 @@ class _ConversationState extends State<Conversation> {
               if (lastMsg != null && lastMsg.elemType == MessageElemType.V2TIM_ELEM_TYPE_CUSTOM) {
                 return RenderCustomMessage(message: lastMsg, context: context);
               }
+              if (lastMsg != null &&
+                  lastMsg.elemType == MessageElemType.V2TIM_ELEM_TYPE_TEXT &&
+                  SecureChannel.looksEncrypted(lastMsg.textElem?.text ?? '')) {
+                return _EncryptedLastMessagePreview(message: lastMsg);
+              }
               return null;
             },
             controller: _controller,
@@ -166,6 +177,82 @@ class _ConversationState extends State<Conversation> {
             },
           ),
         )
+      ],
+    );
+  }
+}
+
+/// 会话列表里加密文本的预览：解密失败时只显示占位文案，不再漏出密文串。
+class _EncryptedLastMessagePreview extends StatefulWidget {
+  final V2TimMessage message;
+
+  const _EncryptedLastMessagePreview({required this.message});
+
+  @override
+  State<_EncryptedLastMessagePreview> createState() =>
+      _EncryptedLastMessagePreviewState();
+}
+
+class _EncryptedLastMessagePreviewState
+    extends State<_EncryptedLastMessagePreview> {
+  String? _plain;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  @override
+  void didUpdateWidget(covariant _EncryptedLastMessagePreview oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.message.msgID != widget.message.msgID ||
+        oldWidget.message.textElem?.text != widget.message.textElem?.text) {
+      _load();
+    }
+  }
+
+  Future<void> _load() async {
+    final envelope = widget.message.textElem?.text ?? '';
+    final peerFromConv = widget.message.userID ?? '';
+    if (peerFromConv.isEmpty ||
+        !EncryptionService.isC2C('c2c_$peerFromConv')) {
+      return;
+    }
+    final selfID = await EncryptionService.instance.currentUserID;
+    final senderID = widget.message.sender ?? '';
+    final peerID = senderID.isNotEmpty && senderID != selfID
+        ? senderID
+        : peerFromConv;
+    final plain = await EncryptionService.instance.decryptText(
+      peerUserID: peerID,
+      conversationID: 'c2c_$peerFromConv',
+      envelope: envelope,
+    );
+    if (!mounted) return;
+    setState(() => _plain = plain == envelope ? TIM_t("[加密消息]") : plain);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Provider.of<DefaultThemeData>(context).theme;
+    final isWideScreen =
+        TUIKitScreenUtils.getFormFactor(context) == DeviceType.Desktop;
+    return Row(
+      children: [
+        Expanded(
+          child: Text(
+            _plain ?? TIM_t("[加密消息]"),
+            softWrap: true,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              height: 1,
+              color: theme.weakTextColor,
+              fontSize: isWideScreen ? 12 : 14,
+            ),
+          ),
+        ),
       ],
     );
   }

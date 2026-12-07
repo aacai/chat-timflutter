@@ -200,8 +200,17 @@ class _ChatState extends State<Chat> {
       message.textElem?.text = _myPlaintextCache[id];
       return message;
     }
-    final plain = await EncryptionService.instance
-        .decryptText(conversationID: convID, envelope: text);
+    // 用消息发送者而不是“我从哪个会话看它”来定位对端，历史消息同样能解。
+    final selfID = await EncryptionService.instance.currentUserID;
+    final senderID = message.sender ?? '';
+    final peerID = senderID.isNotEmpty && senderID != selfID
+        ? senderID
+        : (widget.selectedConversation.userID ?? '');
+    final plain = await EncryptionService.instance.decryptText(
+      peerUserID: peerID,
+      conversationID: convID,
+      envelope: text,
+    );
     if (plain != text) {
       message.textElem?.text = plain;
     }

@@ -36,6 +36,32 @@ class SecureChannel {
 
   static bool looksEncryptedBytes(Uint8List bytes) => _startsWith(bytes, markerBytes);
 
+  /// 单聊上下文必须用「与收发视角无关」的值。
+  ///
+  /// TIM 的 conversationID 在双方眼里不一样：Alice 看到 c2c_bob，Bob 看到 c2c_alice，
+  /// 直接拿它派生 HKDF 会让对端必然解不开。这里把双方 userID 排序后做长度前缀编码，
+  /// 两端算出的字符串完全一致。
+  static String pairContext(String userA, String userB) {
+    final ids = [userA, userB]..sort();
+    return "c2c-pair-v1|${ids.map((id) => '${id.length}:$id').join('')}";
+  }
+
+  /// 解密时依次尝试的上下文：新格式优先，后面三项兼容旧版本按 conversationID 加密的消息。
+  static List<String> pairContexts({
+    required String localUserID,
+    required String peerUserID,
+    required String conversationID,
+  }) {
+    final contexts = <String>[];
+    if (localUserID.isNotEmpty && peerUserID.isNotEmpty) {
+      contexts.add(pairContext(localUserID, peerUserID));
+    }
+    if (conversationID.isNotEmpty) contexts.add(conversationID);
+    if (localUserID.isNotEmpty) contexts.add('c2c_$localUserID');
+    if (peerUserID.isNotEmpty) contexts.add('c2c_$peerUserID');
+    return contexts.toSet().toList();
+  }
+
   static bool _startsWith(Uint8List bytes, Uint8List prefix) {
     if (bytes.length < prefix.length) return false;
     for (var i = 0; i < prefix.length; i++) {
