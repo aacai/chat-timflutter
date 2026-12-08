@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:tencent_cloud_chat_demo/utils/app_colors.dart';
@@ -8,13 +9,17 @@ import 'package:tencent_chat_i18n_tool/tencent_chat_i18n_tool.dart';
 import 'package:tencent_cloud_chat_demo/src/chat.dart';
 import 'package:tencent_cloud_chat_demo/src/provider/theme.dart';
 import 'package:tencent_cloud_chat_demo/src/widgets/keeda_components.dart';
+import 'package:tencent_cloud_chat_demo/utils/secure_channel/encryption_service.dart';
 import 'package:tencent_cloud_chat_sdk/enum/message_elem_type.dart';
 import 'package:tencent_cloud_chat_sdk/enum/V2TimConversationListener.dart';
 import 'package:tencent_cloud_chat_sdk/manager/v2_tim_manager.dart';
 import 'package:tencent_cloud_chat_sdk/models/v2_tim_conversation.dart'
     if (dart.library.html) 'package:tencent_cloud_chat_sdk/web/compatible_models/v2_tim_conversation.dart';
+import 'package:tencent_cloud_chat_sdk/models/v2_tim_message.dart'
+    if (dart.library.html) 'package:tencent_cloud_chat_sdk/web/compatible_models/v2_tim_message.dart';
 import 'package:tencent_cloud_chat_uikit/tencent_cloud_chat_uikit.dart';
 import 'package:tencent_cloud_chat_uikit/ui/controller/tim_uikit_conversation_controller.dart';
+import 'package:tencent_cloud_chat_uikit/ui/utils/screen_utils.dart';
 import 'package:tencent_cloud_chat_uikit/ui/widgets/avatar.dart';
 
 GlobalKey<_ConversationState> conversationKey = GlobalKey();
@@ -199,7 +204,9 @@ class _ConversationState extends State<Conversation> {
     }
     switch (message.elemType) {
       case MessageElemType.V2TIM_ELEM_TYPE_TEXT:
-        return message.textElem?.text ?? '';
+        final text = message.textElem?.text ?? '';
+        if (text.startsWith('§E2§')) return TIM_t('[加密消息]');
+        return text;
       case MessageElemType.V2TIM_ELEM_TYPE_IMAGE:
         return TIM_t("[图片]");
       case MessageElemType.V2TIM_ELEM_TYPE_FILE:
@@ -546,6 +553,80 @@ class _EmptyHint extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// 会话列表里加密文本的预览：解密失败时只显示占位文案，不再漏出密文串。
+class _EncryptedLastMessagePreview extends StatefulWidget {
+  final V2TimMessage message;
+
+  const _EncryptedLastMessagePreview({required this.message});
+
+  @override
+  State<_EncryptedLastMessagePreview> createState() =>
+      _EncryptedLastMessagePreviewState();
+}
+
+class _EncryptedLastMessagePreviewState
+    extends State<_EncryptedLastMessagePreview> {
+  String? _plain;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  @override
+  void didUpdateWidget(covariant _EncryptedLastMessagePreview oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.message.msgID != widget.message.msgID ||
+        oldWidget.message.textElem?.text != widget.message.textElem?.text) {
+      _load();
+    }
+  }
+
+  Future<void> _load() async {
+    final envelope = widget.message.textElem?.text ?? '';
+    if (!envelope.startsWith('§E2§')) return;
+    final conversationID = widget.message.groupID?.isNotEmpty == true
+        ? 'group_${widget.message.groupID}'
+        : 'c2c_${widget.message.userID ?? ''}';
+    try {
+      final plain = await EncryptionService.instance.decryptText(
+        conversationID: conversationID,
+        envelope: envelope,
+      );
+      if (!mounted) return;
+      setState(() => _plain = utf8.decode(plain));
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _plain = TIM_t("[加密消息]"));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Provider.of<DefaultThemeData>(context).theme;
+    final isWideScreen =
+        TUIKitScreenUtils.getFormFactor(context) == DeviceType.Desktop;
+    return Row(
+      children: [
+        Expanded(
+          child: Text(
+            _plain ?? TIM_t("[加密消息]"),
+            softWrap: true,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              height: 1,
+              color: theme.weakTextColor,
+              fontSize: isWideScreen ? 12 : 14,
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

@@ -17,6 +17,7 @@ import 'secure_channel.dart';
 /// 不做明文降级：拿不到收件人公钥、格式不匹配、解密失败都直接抛错。
 /// 群聊采用“内容密钥 + 每成员公钥封装”的方式，消息只发一份密文，
 /// 每个成员从 header 里取自己那一份被封装的内容密钥。
+/// C2C 使用双方 userID 排序派生的统一上下文，避免两端 conversationID 不同导致解不开。
 class EncryptionService {
   EncryptionService._();
 
@@ -36,6 +37,7 @@ class EncryptionService {
 
   SimpleKeyPair? _identity;
   final Map<String, List<int>> _peerCache = {};
+  String? _cachedSelfUserID;
 
   Future<SimpleKeyPair> get identity async {
     if (_identity == null) await _ensureLoaded();
@@ -57,6 +59,18 @@ class EncryptionService {
 
   Future<List<int>> get publicKey async => SecureChannel.publicKeyOf(await identity);
 
+  /// 当前登录 userID：缓存优先，缺失时回退到 IM SDK。
+  Future<String> get currentUserID async {
+    if (_cachedSelfUserID != null && _cachedSelfUserID!.isNotEmpty) {
+      return _cachedSelfUserID!;
+    }
+    final res = await TencentImSDKPlugin.v2TIMManager.getLoginUser();
+    final id = res.data ?? '';
+    if (id.isNotEmpty) _cachedSelfUserID = id;
+    return id;
+  }
+
+  /// 登录后调用：确保身份密钥就绪，并把公钥发布到个人签名。
   Future<void> init() async {
     await _ensureLoaded();
     await publishPublicKey();
@@ -102,16 +116,36 @@ class EncryptionService {
     }
   }
 
-  void clearPeerCache() => _peerCache.clear();
+  /// 登出/切换账号时清掉对端缓存和登录 ID，避免串号。
+  void clearPeerCache() {
+    _peerCache.clear();
+    _cachedSelfUserID = null;
+  }
 
   static bool isC2C(String conversationID) =>
       conversationID.isEmpty || !conversationID.startsWith('group_');
 
   Future<String> _selfUserID() async {
-    final res = await TencentImSDKPlugin.v2TIMManager.getLoginUser();
-    final id = res.data ?? '';
+    final id = await currentUserID;
     if (id.isEmpty) throw StateError('未登录，无法使用端到端加密');
     return id;
+  }
+
+  static String _peerUserIDFromConversation(String conversationID) {
+    const prefix = 'c2c_';
+    if (conversationID.startsWith(prefix) && conversationID.length > prefix.length) {
+      return conversationID.substring(prefix.length);
+    }
+    return conversationID;
+  }
+
+  /// C2C 上下文与“我从哪个会话看”无关，双方算出的值必须一致。
+  Future<String> _contextForConversation(String conversationID) async {
+    if (!isC2C(conversationID)) return conversationID;
+    final self = await _selfUserID();
+    final peer = _peerUserIDFromConversation(conversationID);
+    if (self.isEmpty || peer.isEmpty) return conversationID;
+    return SecureChannel.pairContext(self, peer);
   }
 
   /// 会话收件人：C2C 为双方；群聊为全部当前成员，始终包含自己。
@@ -237,16 +271,18 @@ class EncryptionService {
     };
   }
 
+  /// 解密时上下文完全以信封头为准：C2C 双方 conversationID 不同，
+  /// 不能用本地会话 ID 去校验，否则对方永远解不开。
   Future<_OpenedEnvelope> _open({
-    required String conversationID,
-    required String context,
     required Map<String, dynamic> header,
     required List<int> cipherText,
   }) async {
-    if (header['v'] != 2 ||
-        header['c'] != conversationID ||
-        header['x'] != context) {
-      throw const FormatException('加密信封上下文不匹配');
+    if (header['v'] != 2) {
+      throw const FormatException('不是 E2EE v2 信封');
+    }
+    final storedContext = header['x'];
+    if (storedContext is! String || storedContext.isEmpty) {
+      throw const FormatException('加密信封上下文缺失');
     }
     final rawRecipients = header['r'];
     if (rawRecipients is! Map) {
@@ -257,7 +293,7 @@ class EncryptionService {
     if (wrapped is! String) {
       throw StateError('当前账号不在收件人列表，无法解密');
     }
-    final contentKey = await _unwrapKey(wrapped: wrapped, context: context);
+    final contentKey = await _unwrapKey(wrapped: wrapped, context: storedContext);
     final plain = await _cipher.decrypt(
       SecretBox(
         cipherText,
@@ -274,11 +310,12 @@ class EncryptionService {
     required String conversationID,
     required String plain,
   }) async {
+    final context = await _contextForConversation(conversationID);
     final keyBytes = await _randomContentKey();
     final box = await _cipher.encrypt(utf8.encode(plain), secretKey: SecretKey(keyBytes));
     final header = await _buildHeader(
       conversationID: conversationID,
-      context: conversationID,
+      context: context,
       contentKey: keyBytes,
       nonce: box.nonce,
       mac: box.mac.bytes,
@@ -300,8 +337,6 @@ class EncryptionService {
     if (parts.length != 2) throw const FormatException('文本信封格式错误');
     final header = jsonDecode(utf8.decode(base64Decode(parts[0]))) as Map<String, dynamic>;
     return (await _open(
-      conversationID: conversationID,
-      context: conversationID,
       header: header,
       cipherText: base64Decode(parts[1]),
     )).plain;
@@ -351,8 +386,6 @@ class EncryptionService {
     if (data.length < cipherStart) throw const FormatException('文件信封不完整');
     final header = jsonDecode(utf8.decode(data.sublist(headerStart, cipherStart))) as Map<String, dynamic>;
     final plain = await _open(
-      conversationID: conversationID,
-      context: context,
       header: header,
       cipherText: data.sublist(cipherStart),
     );

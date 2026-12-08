@@ -183,4 +183,72 @@ void main() {
       expect(alicePub.length, SecureChannel.publicKeyBytes);
     });
   });
+
+  group("单聊上下文与旧消息兼容", () {
+    test("双方视角不同但算出的上下文相同", () {
+      expect(
+        SecureChannel.pairContext("alice", "bob"),
+        SecureChannel.pairContext("bob", "alice"),
+      );
+      expect(
+        SecureChannel.pairContext("alice", "bob"),
+        isNot(SecureChannel.pairContext("alice", "carol")),
+      );
+    });
+
+    Future<List<int>?> openWithCandidates(
+      String envelope,
+      List<String> contexts,
+    ) async {
+      for (final context in contexts) {
+        try {
+          return await SecureChannel.unseal(
+            ownIdentity: await SecureChannel.identityFrom(bobSeed),
+            context: context,
+            envelope: envelope,
+          );
+        } catch (_) {
+          // 继续试下一个候选上下文。
+        }
+      }
+      return null;
+    }
+
+    test("新格式：Alice 加密的上下文 Bob 能直接命中", () async {
+      final context = SecureChannel.pairContext("alice", "bob");
+      final envelope = await SecureChannel.seal(
+        peerPublicKey: bobPub,
+        context: context,
+        plain: utf8.encode("新消息"),
+      );
+      final candidates = SecureChannel.pairContexts(
+        localUserID: "bob",
+        peerUserID: "alice",
+        conversationID: "c2c_alice",
+      );
+
+      final opened = await openWithCandidates(envelope, candidates);
+
+      expect(utf8.decode(opened!), "新消息");
+    });
+
+    test("旧格式：按发送方会话 ID 加密的消息也能解开", () async {
+      // 旧代码里 Alice 用 c2c_bob 加密；Bob 侧看到的却是 c2c_alice。
+      final envelope = await SecureChannel.seal(
+        peerPublicKey: bobPub,
+        context: "c2c_bob",
+        plain: utf8.encode("旧消息"),
+      );
+      final candidates = SecureChannel.pairContexts(
+        localUserID: "bob",
+        peerUserID: "alice",
+        conversationID: "c2c_alice",
+      );
+
+      final opened = await openWithCandidates(envelope, candidates);
+
+      expect(candidates, contains("c2c_bob"));
+      expect(utf8.decode(opened!), "旧消息");
+    });
+  });
 }
