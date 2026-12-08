@@ -2,11 +2,9 @@
 
 import 'dart:io';
 
-import 'package:flutter/cupertino.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:tencent_cloud_chat_demo/utils/app_colors.dart';
-import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tencent_calls_uikit/tencent_calls_uikit.dart';
@@ -82,65 +80,98 @@ class AppLogo extends StatelessWidget {
   final bool compact;
   const AppLogo({Key? key, this.compact = false}) : super(key: key);
 
-  @override
-  Widget build(BuildContext context) {
-    final theme = Provider.of<DefaultThemeData>(context).theme;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final primary = theme.primaryColor ?? CommonColor.primaryColor;
-    final titleColor = isDark ? AppColors.onSurfaceOf(context) : theme.darkTextColor;
-    final subtitleColor = isDark ? AppColors.weakTextOf(context) : theme.weakTextColor;
-
-    // 原来是一张白色大图压在饱和渐变上，又白又大很扎眼。
-    // 改成主色圆角容器里的小图标，靠留白和排版撑起品牌区。
-    final mark = Container(
-      width: compact ? 40 : 64,
-      height: compact ? 40 : 64,
+  Widget _mark(BuildContext context, bool compact, bool isDark) {
+    final border = AppColors.dividerOf(context);
+    return Container(
+      width: compact ? 42 : 56,
+      height: compact ? 42 : 56,
+      padding: EdgeInsets.all(compact ? 9 : 12),
       decoration: BoxDecoration(
-        color: primary,
-        borderRadius: BorderRadius.circular(compact ? 12 : 18),
+        color: AppColors.elevatedSurfaceOf(context),
+        borderRadius: BorderRadius.circular(compact ? 12 : 16),
+        border: Border.all(color: border),
         boxShadow: [
           BoxShadow(
-            color: primary.withOpacity(0.25),
-            blurRadius: compact ? 10 : 18,
+            color: Colors.black.withOpacity(isDark ? 0.24 : 0.05),
+            blurRadius: 16,
             offset: const Offset(0, 6),
           ),
         ],
       ),
-      padding: EdgeInsets.all(compact ? 9 : 14),
       child: Image.asset(
         "assets/logo_transparent.png",
         fit: BoxFit.contain,
       ),
     );
+  }
+
+  Widget _feature(
+    BuildContext context,
+    IconData icon,
+    String label,
+    Color primary,
+    Color onSurface,
+    Color border,
+  ) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: BoxDecoration(
+        color: primary.withOpacity(0.06),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: border),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 14, color: primary),
+          const SizedBox(width: 6),
+          Text(
+            label,
+            style: TextStyle(fontSize: 12, color: onSurface),
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Provider.of<DefaultThemeData>(context).theme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final primary = theme.primaryColor ?? CommonColor.primaryColor;
+    final surface = AppColors.surfaceOf(context);
+    final onSurface = AppColors.onSurfaceOf(context);
+    final weak = AppColors.weakTextOf(context);
+    final border = AppColors.dividerOf(context);
 
     final title = Text(
       "可达",
       style: TextStyle(
-        color: titleColor,
-        fontSize: compact ? 20 : 32,
+        color: onSurface,
+        fontSize: compact ? 19 : 34,
         fontWeight: FontWeight.w700,
         letterSpacing: compact ? 0.5 : 1,
       ),
     );
 
     final subtitle = Text(
-      TIM_t("安全、高效、值得信赖的即时通讯"),
-      style: TextStyle(color: subtitleColor, fontSize: compact ? 12 : 14),
+      TIM_t("端到端加密的团队沟通工具"),
+      style: TextStyle(color: weak, fontSize: compact ? 11.5 : 14),
     );
 
     if (compact) {
       return Container(
         width: double.infinity,
         padding: EdgeInsets.only(
-          top: MediaQuery.of(context).padding.top + 28,
-          bottom: 24,
-          left: 28,
-          right: 28,
+          top: MediaQuery.of(context).padding.top + 20,
+          bottom: 16,
+          left: 24,
+          right: 24,
         ),
-        color: isDark ? AppColors.onPrimary.withOpacity(0.03) : primary.withOpacity(0.04),
+        color: surface,
         child: Row(
           children: [
-            mark,
+            _mark(context, true, isDark),
             const SizedBox(width: 12),
             Expanded(
               child: Column(
@@ -159,28 +190,32 @@ class AppLogo extends StatelessWidget {
     }
 
     return Container(
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [
-            primary.withOpacity(isDark ? 0.24 : 0.10),
-            Colors.transparent,
-          ],
-        ),
-      ),
+      color: surface,
       child: Center(
         child: Padding(
-          padding: const EdgeInsets.all(48),
+          padding: const EdgeInsets.symmetric(horizontal: 48),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              mark,
-              const SizedBox(height: 28),
+              _mark(context, false, isDark),
+              const SizedBox(height: 24),
               title,
               const SizedBox(height: 10),
               subtitle,
+              const SizedBox(height: 32),
+              Wrap(
+                spacing: 10,
+                runSpacing: 10,
+                children: [
+                  _feature(context, Icons.lock_outlined,
+                      TIM_t("端到端加密"), primary, onSurface, border),
+                  _feature(context, Icons.bolt_outlined,
+                      TIM_t("消息秒达"), primary, onSurface, border),
+                  _feature(context, Icons.insert_drive_file_outlined,
+                      TIM_t("文件安全传输"), primary, onSurface, border),
+                ],
+              ),
             ],
           ),
         ),
@@ -200,6 +235,11 @@ class LoginForm extends StatefulWidget {
 class _LoginFormState extends State<LoginForm> {
   final CoreServicesImpl coreInstance = TIMUIKitCore.getInstance();
 
+  static const String _termsUrl =
+      'https://web.sdk.qcloud.com/document/Tencent-IM-User-Agreement.html';
+  static const String _privacyUrl =
+      'https://privacy.qq.com/document/preview/1cfe904fb7004b8ab1193a55857f7272';
+
   String userID = 'n';
   final TextEditingController _userIdController = TextEditingController(text: 'n');
   bool _autoLogin = true;
@@ -216,11 +256,11 @@ class _LoginFormState extends State<LoginForm> {
   }
 
   TextSpan webViewLink(String title, String url) {
+    final theme = Provider.of<DefaultThemeData>(context, listen: false).theme;
+    final color = theme.primaryColor ?? CommonColor.primaryColor;
     return TextSpan(
       text: TIM_t(title),
-      style: const TextStyle(
-        color: Color.fromRGBO(0, 110, 253, 1),
-      ),
+      style: TextStyle(color: color),
       recognizer: TapGestureRecognizer()
         ..onTap = () {
           Navigator.push(context, MaterialPageRoute(builder: (context) => PrivacyDocument(title: title, url: url)));
@@ -243,51 +283,103 @@ class _LoginFormState extends State<LoginForm> {
     showDialog<bool>(
       context: context,
       barrierDismissible: false,
-      builder: (context) {
-        return CupertinoAlertDialog(
-          content: Text.rich(
-            TextSpan(style: const TextStyle(fontSize: 14, color: Color(0xFF1F2329), height: 2.0), children: [
-              TextSpan(
-                text: TIM_t("欢迎使用腾讯云即时通信 IM，为保护您的个人信息安全，我们更新了《隐私政策》，主要完善了收集用户信息的具体内容和目的、增加了第三方SDK使用等方面的内容。"),
+      builder: (dialogContext) {
+        final theme = Provider.of<DefaultThemeData>(dialogContext).theme;
+        final primary = theme.primaryColor ?? CommonColor.primaryColor;
+        final surface = AppColors.elevatedSurfaceOf(dialogContext);
+        final onSurface = AppColors.onSurfaceOf(dialogContext);
+        final weak = AppColors.weakTextOf(dialogContext);
+        final border = AppColors.dividerOf(dialogContext);
+
+        return Dialog(
+          backgroundColor: surface,
+          surfaceTintColor: Colors.transparent,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 460),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(28, 28, 28, 22),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Container(
+                    width: 44,
+                    height: 44,
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: primary.withOpacity(0.08),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: border),
+                    ),
+                    child: Image.asset(
+                      "assets/logo_transparent.png",
+                      fit: BoxFit.contain,
+                    ),
+                  ),
+                  const SizedBox(height: 18),
+                  Text(
+                    TIM_t("隐私与安全"),
+                    style: TextStyle(
+                      fontSize: 20,
+                      fontWeight: FontWeight.w700,
+                      color: onSurface,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Text.rich(
+                    TextSpan(
+                      style:
+                          TextStyle(fontSize: 13.5, height: 1.6, color: weak),
+                      children: [
+                        TextSpan(
+                          text: TIM_t(
+                            "欢迎使用可达。我们采用端到端加密保护你的消息与文件，只有你和对话对象能够读取内容。继续使用前，请阅读并同意",
+                          ),
+                        ),
+                        webViewLink("《用户协议》", _termsUrl),
+                        TextSpan(text: TIM_t("和")),
+                        webViewLink("《隐私政策》", _privacyUrl),
+                        TextSpan(text: TIM_t("。")),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 24),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.end,
+                    children: [
+                      TextButton(
+                        onPressed: () => exit(0),
+                        child: Text(
+                          TIM_t("不同意并退出"),
+                          style: TextStyle(color: weak, fontSize: 13),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      FilledButton(
+                        style: FilledButton.styleFrom(
+                          backgroundColor: primary,
+                          foregroundColor: AppColors.onPrimary,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 20,
+                            vertical: 14,
+                          ),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                        onPressed: () {
+                          prefs.setString("firstTime", "true");
+                          Navigator.of(dialogContext).pop(true);
+                        },
+                        child: Text(TIM_t("同意并继续")),
+                      ),
+                    ],
+                  ),
+                ],
               ),
-              const TextSpan(
-                text: "\n",
-              ),
-              TextSpan(
-                text: TIM_t("请您点击"),
-              ),
-              webViewLink("《用户协议》", 'https://web.sdk.qcloud.com/document/Tencent-IM-User-Agreement.html'),
-              TextSpan(
-                text: TIM_t(", "),
-              ),
-              webViewLink("《隐私协议》", 'https://privacy.qq.com/document/preview/1cfe904fb7004b8ab1193a55857f7272'),
-              TextSpan(
-                text: TIM_t(", "),
-              ),
-              webViewLink("《信息收集清单》", 'https://privacy.qq.com/document/preview/45ba982a1ce6493597a00f8c86b52a1e'),
-              TextSpan(
-                text: TIM_t("和"),
-              ),
-              webViewLink("《信息共享清单》", 'https://privacy.qq.com/document/preview/dea84ac4bb88454794928b77126e9246'),
-              TextSpan(text: TIM_t("并仔细阅读，如您同意以上内容，请点击“同意并继续”，开始使用我们的产品与服务！")),
-            ]),
-            overflow: TextOverflow.clip,
+            ),
           ),
-          actions: [
-            CupertinoButton(
-                child: Text(TIM_t("同意并继续"), style: const TextStyle(color: Colors.blue, fontSize: 16)),
-              onPressed: () {
-                prefs.setString("firstTime", "true");
-                Navigator.of(context).pop(true);
-              },
-            ),
-            CupertinoButton(
-              child: Text(TIM_t("不同意并退出"), style: const TextStyle(color: Colors.grey, fontSize: 16)),
-              onPressed: () {
-                exit(0);
-              },
-            ),
-          ],
         );
       },
     );
@@ -313,7 +405,9 @@ class _LoginFormState extends State<LoginForm> {
       return;
     }
     Future.delayed(const Duration(milliseconds: 500), () {
-      userLogin();
+      if (mounted) {
+        userLogin();
+      }
     });
   }
 
@@ -350,6 +444,9 @@ class _LoginFormState extends State<LoginForm> {
     int sdkAppId = IMDemoConfig.sdkAppID;
     if (key == "" || sdkAppId == 0) {
       ToastUtils.toast(TIM_t("请在 im_credentials.dart 中输入 sdkAppID 和 key"));
+      return;
+    }
+    if (!mounted) {
       return;
     }
     setState(() {
@@ -418,10 +515,11 @@ class _LoginFormState extends State<LoginForm> {
     final theme = Provider.of<DefaultThemeData>(context).theme;
     final primary = theme.primaryColor ?? CommonColor.primaryColor;
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final cardColor = AppColors.surfaceOf(context);
+    final surface = AppColors.elevatedSurfaceOf(context);
+    final onSurface = AppColors.onSurfaceOf(context);
+    final weak = AppColors.weakTextOf(context);
+    final border = AppColors.dividerOf(context);
     final isWide = MediaQuery.of(context).size.width >= 900;
-
-    final fieldBorderColor = AppColors.dividerOf(context);
 
     return Center(
       child: SingleChildScrollView(
@@ -430,73 +528,100 @@ class _LoginFormState extends State<LoginForm> {
           vertical: 24,
         ).copyWith(bottom: MediaQuery.of(context).viewInsets.bottom + 24),
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 420),
+          constraints: const BoxConstraints(maxWidth: 430),
           child: Container(
-            padding: const EdgeInsets.fromLTRB(28, 32, 28, 28),
+            padding: const EdgeInsets.fromLTRB(28, 30, 28, 26),
             decoration: BoxDecoration(
-              color: cardColor,
-              borderRadius: BorderRadius.circular(24),
+              color: surface,
+              borderRadius: BorderRadius.circular(22),
+              border: Border.all(color: border),
               boxShadow: [
                 BoxShadow(
-                  color: Colors.black.withOpacity(isDark ? 0.35 : 0.06),
-                  blurRadius: 30,
+                  color: Colors.black.withOpacity(isDark ? 0.32 : 0.05),
+                  blurRadius: 28,
                   offset: const Offset(0, 12),
                 ),
               ],
             ),
             child: Form(
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Text(
-                    TIM_t("欢迎回来"),
-                    style: TextStyle(
-                      fontSize: 24,
-                      fontWeight: FontWeight.w700,
-                      color: theme.darkTextColor,
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    TIM_t("登录以继续使用"),
-                    style: TextStyle(
-                      fontSize: 14,
-                      color: theme.weakTextColor,
-                    ),
+                  Row(
+                    children: [
+                      Container(
+                        width: 44,
+                        height: 44,
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: primary.withOpacity(0.08),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: border),
+                        ),
+                        child: Image.asset(
+                          "assets/logo_transparent.png",
+                          fit: BoxFit.contain,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              TIM_t("欢迎回来"),
+                              style: TextStyle(
+                                fontSize: 20,
+                                fontWeight: FontWeight.w700,
+                                color: onSurface,
+                              ),
+                            ),
+                            const SizedBox(height: 3),
+                            Text(
+                              TIM_t("登录以继续"),
+                              style: TextStyle(fontSize: 12.5, color: weak),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
                   ),
                   const SizedBox(height: 28),
                   Text(
-                    TIM_t("用户名"),
+                    TIM_t("账号"),
                     style: TextStyle(
+                      fontSize: 13,
                       fontWeight: FontWeight.w600,
-                      fontSize: 14,
-                      color: theme.darkTextColor,
+                      color: onSurface,
                     ),
                   ),
                   const SizedBox(height: 8),
                   TextField(
                     controller: _userIdController,
                     autofocus: false,
-                    style: TextStyle(
-                      color: theme.darkTextColor,
-                      fontSize: 16,
-                    ),
+                    style: TextStyle(color: onSurface, fontSize: 15),
+                    textInputAction: TextInputAction.done,
+                    onSubmitted: (_) => userLogin(),
                     decoration: InputDecoration(
-                      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 15,
+                      ),
                       hintText: TIM_t("请输入用户名"),
-                      hintStyle: TextStyle(fontSize: 15, color: theme.weakTextColor),
+                      hintStyle: TextStyle(fontSize: 14, color: weak),
                       filled: true,
                       fillColor: AppColors.inputFillOf(context),
+                      prefixIcon: Icon(Icons.person_outline, size: 18, color: weak),
                       border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(14),
-                        borderSide: BorderSide(color: fieldBorderColor),
+                        borderRadius: BorderRadius.circular(13),
+                        borderSide: BorderSide(color: border),
                       ),
                       enabledBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(14),
-                        borderSide: BorderSide(color: fieldBorderColor),
+                        borderRadius: BorderRadius.circular(13),
+                        borderSide: BorderSide(color: border),
                       ),
                       focusedBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(14),
+                        borderRadius: BorderRadius.circular(13),
                         borderSide: BorderSide(color: primary, width: 1.5),
                       ),
                     ),
@@ -507,17 +632,18 @@ class _LoginFormState extends State<LoginForm> {
                       });
                     },
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 14),
                   Row(
                     children: [
                       SizedBox(
                         width: 20,
                         height: 20,
                         child: Checkbox(
-                          materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          materialTapTargetSize:
+                              MaterialTapTargetSize.shrinkWrap,
                           value: _autoLogin,
                           activeColor: primary,
-                          side: BorderSide(color: fieldBorderColor),
+                          side: BorderSide(color: border),
                           onChanged: (bool? value) {
                             setState(() {
                               _autoLogin = value ?? false;
@@ -528,10 +654,7 @@ class _LoginFormState extends State<LoginForm> {
                       const SizedBox(width: 8),
                       Text(
                         TIM_t("自动登录"),
-                        style: TextStyle(
-                          fontSize: 14,
-                          color: theme.weakTextColor,
-                        ),
+                        style: TextStyle(fontSize: 13, color: weak),
                       ),
                     ],
                   ),
@@ -548,10 +671,9 @@ class _LoginFormState extends State<LoginForm> {
                     ),
                   const SizedBox(height: 24),
                   SizedBox(
-                    width: double.infinity,
-                    height: 52,
-                    child: ElevatedButton(
-                      style: ElevatedButton.styleFrom(
+                    height: 50,
+                    child: FilledButton(
+                      style: FilledButton.styleFrom(
                         backgroundColor: primary,
                         foregroundColor: AppColors.onPrimary,
                         elevation: 0,
@@ -562,30 +684,49 @@ class _LoginFormState extends State<LoginForm> {
                       onPressed: _isLoggingIn ? null : userLogin,
                       child: _isLoggingIn
                           ? const SizedBox(
-                              width: 20,
-                              height: 20,
+                              width: 18,
+                              height: 18,
                               child: CircularProgressIndicator(
                                 color: AppColors.onPrimary,
                                 strokeWidth: 2,
                               ),
                             )
-                          : Text(
-                              TIM_t("登录"),
-                              style: const TextStyle(
-                                fontSize: 16,
-                                fontWeight: FontWeight.w600,
-                              ),
+                          : Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  TIM_t("登录"),
+                                  style: const TextStyle(
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                const Icon(Icons.arrow_forward_rounded, size: 16),
+                              ],
                             ),
                     ),
                   ),
-                  const SizedBox(height: 16),
+                  const SizedBox(height: 18),
                   Center(
                     child: Text(
                       TIM_t("首次登录将自动创建账号"),
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: theme.weakTextColor,
+                      style: TextStyle(fontSize: 11.5, color: weak),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Center(
+                    child: Text.rich(
+                      TextSpan(
+                        style: TextStyle(fontSize: 11, color: weak),
+                        children: [
+                          TextSpan(text: TIM_t("继续即表示同意")),
+                          webViewLink("《用户协议》", _termsUrl),
+                          TextSpan(text: TIM_t("和")),
+                          webViewLink("《隐私政策》", _privacyUrl),
+                        ],
                       ),
+                      textAlign: TextAlign.center,
                     ),
                   ),
                 ],

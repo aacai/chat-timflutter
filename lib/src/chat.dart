@@ -138,11 +138,13 @@ class _ChatState extends State<Chat> {
     // 本地气泡会渲染成一个空色块，这里强制写回消息体。
     msg.elemType = MessageElemType.V2TIM_ELEM_TYPE_TEXT;
     msg.textElem = V2TimTextElem(text: cipher);
-    // 本地消息列表用的就是这条消息自己的 id，先按本地 id 存好明文，
-    // 否则回执里的 msgID 对不上时，自己发出去的消息会显示成密文。
+    // UIKit 先按 messageInfo.id 插入本地气泡，SDK 回执又会换成带 msgID 的消息。
+    // 两个 id 都缓存明文，避免自己发出的消息在任一阶段显示成 §E2§ 密文。
     final localID = createRes?.id ?? msg.id;
-    if (localID != null && localID.isNotEmpty) {
-      _myPlaintextCache[localID] = text;
+    for (final key in <String?>[localID, msg.id]) {
+      if (key != null && key.isNotEmpty) {
+        _myPlaintextCache[key] = text;
+      }
     }
     // 补齐发送者信息，保证气泡按"自己发的消息"渲染。
     final loginUser = await TIMUIKitCore.getSDKInstance().getLoginUser();
@@ -159,13 +161,24 @@ class _ChatState extends State<Chat> {
         ToastUtils.toast(TIM_t("发送失败"));
         return;
       }
-      final id = res.data?.msgID;
-      if (id != null && id.isNotEmpty) {
-        _myPlaintextCache[id] = text;
+      final sent = res.data;
+      for (final key in <String?>[sent?.id, sent?.msgID]) {
+        if (key != null && key.isNotEmpty) {
+          _myPlaintextCache[key] = text;
+        }
       }
       if (res.code != 0) {
         ToastUtils.toast(TIM_t("发送失败") + (res.desc ?? ""));
         return;
+      }
+      // UIKit 的 updateMessage 已把 SDK 返回的密文对象放进消息列表，
+      // 这里把同一个对象的本地显示文本改回明文并重建，避免刚发出去就看到 §E2§。
+      if (sent != null) {
+        sent.elemType = MessageElemType.V2TIM_ELEM_TYPE_TEXT;
+        sent.textElem = V2TimTextElem(text: text);
+        if (mounted) {
+          setState(() {});
+        }
       }
       _inputController.clear();
     } catch (e) {
@@ -243,16 +256,26 @@ class _ChatState extends State<Chat> {
     });
   }
 
+  /// 按 msgID / 本地 id 找回自己发出消息的明文。
+  String? _cachedPlainText(V2TimMessage message) {
+    for (final key in <String?>[message.msgID, message.id]) {
+      if (key != null && _myPlaintextCache.containsKey(key)) {
+        return _myPlaintextCache[key];
+      }
+    }
+    return null;
+  }
+
   /// 入站文本消息解密：严格 E2EE v2，解密失败只显示占位，不回退明文。
   Future<V2TimMessage> _decryptIncoming(V2TimMessage message) async {
     final text = message.textElem?.text;
     if (text == null || text.isEmpty) return message;
     final convID = widget.selectedConversation.conversationID ?? '';
 
-    // 发送端自己刚发出的加密文本：用本地明文缓存显示，避免看到密文气泡。
-    final id = message.msgID;
-    if (id != null && _myPlaintextCache.containsKey(id)) {
-      message.textElem?.text = _myPlaintextCache[id];
+    // 发送端自己刚发出的加密文本：本地 id 和 SDK msgID 都要认，避免看到密文气泡。
+    final cached = _cachedPlainText(message);
+    if (cached != null) {
+      message.textElem?.text = cached;
       return message;
     }
     try {
@@ -721,9 +744,15 @@ class _ChatState extends State<Chat> {
           }
           return true;
         }, messageListShouldMount: (messageList) {
-          // 同步钩子，无法等待解密；解密已在 didGetHistoricalMessageList / newMessageWillMount 完成。
+          // 同步钩子用于兜底：自己发出的消息不经过 newMessageWillMount，
+          // 发送成功后 UIKit 会换成 SDK 的密文对象，这里按缓存再改回明文。
           List<V2TimMessage> list = [];
           for (V2TimMessage message in messageList) {
+            final cached = _cachedPlainText(message);
+            if (cached != null &&
+                message.elemType == MessageElemType.V2TIM_ELEM_TYPE_TEXT) {
+              message.textElem?.text = cached;
+            }
             CallingMessageDataProvider provide = CallingMessageDataProvider(message);
             if (provide.isCallingSignal && provide.excludeFromHistory) {
               continue;

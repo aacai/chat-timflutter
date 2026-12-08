@@ -19,7 +19,6 @@ import 'package:tencent_cloud_chat_sdk/models/v2_tim_message.dart'
     if (dart.library.html) 'package:tencent_cloud_chat_sdk/web/compatible_models/v2_tim_message.dart';
 import 'package:tencent_cloud_chat_uikit/tencent_cloud_chat_uikit.dart';
 import 'package:tencent_cloud_chat_uikit/ui/controller/tim_uikit_conversation_controller.dart';
-import 'package:tencent_cloud_chat_uikit/ui/utils/screen_utils.dart';
 import 'package:tencent_cloud_chat_uikit/ui/widgets/avatar.dart';
 
 GlobalKey<_ConversationState> conversationKey = GlobalKey();
@@ -205,7 +204,8 @@ class _ConversationState extends State<Conversation> {
     switch (message.elemType) {
       case MessageElemType.V2TIM_ELEM_TYPE_TEXT:
         final text = message.textElem?.text ?? '';
-        if (text.startsWith('§E2§')) return TIM_t('[加密消息]');
+        // 加密文本交给 _EncryptedLastMessagePreview 异步解密后显示。
+        if (text.startsWith('§E2§')) return '';
         return text;
       case MessageElemType.V2TIM_ELEM_TYPE_IMAGE:
         return TIM_t("[图片]");
@@ -309,6 +309,11 @@ class _ConversationState extends State<Conversation> {
     final unread = conversation.unreadCount ?? 0;
     final preview = _previewText(conversation);
     final weak = AppColors.weakTextOf(context);
+    final lastMessage = conversation.lastMessage;
+    final isEncryptedText = lastMessage != null &&
+        lastMessage.elemType == MessageElemType.V2TIM_ELEM_TYPE_TEXT &&
+        (lastMessage.textElem?.text ?? '').startsWith('§E2§');
+    final previewColor = unread > 0 ? AppColors.onSurfaceOf(context) : weak;
 
     return KCard(
       margin: const EdgeInsets.fromLTRB(16, 0, 16, 8),
@@ -393,17 +398,20 @@ class _ConversationState extends State<Conversation> {
                       ],
                     ),
                     const SizedBox(height: 5),
-                    Text(
-                      preview,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 12.5,
-                        color: unread > 0
-                            ? AppColors.onSurfaceOf(context)
-                            : weak,
-                      ),
-                    ),
+                    isEncryptedText
+                        ? _EncryptedLastMessagePreview(
+                            message: lastMessage!,
+                            color: previewColor,
+                          )
+                        : Text(
+                            preview,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              color: previewColor,
+                            ),
+                          ),
                   ],
                 ),
               ),
@@ -560,8 +568,9 @@ class _EmptyHint extends StatelessWidget {
 /// 会话列表里加密文本的预览：解密失败时只显示占位文案，不再漏出密文串。
 class _EncryptedLastMessagePreview extends StatefulWidget {
   final V2TimMessage message;
+  final Color? color;
 
-  const _EncryptedLastMessagePreview({required this.message});
+  const _EncryptedLastMessagePreview({required this.message, this.color});
 
   @override
   State<_EncryptedLastMessagePreview> createState() =>
@@ -602,31 +611,21 @@ class _EncryptedLastMessagePreviewState
       setState(() => _plain = utf8.decode(plain));
     } catch (_) {
       if (!mounted) return;
-      setState(() => _plain = TIM_t("[加密消息]"));
+      setState(() => _plain = TIM_t("[加密消息无法解密]"));
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final theme = Provider.of<DefaultThemeData>(context).theme;
-    final isWideScreen =
-        TUIKitScreenUtils.getFormFactor(context) == DeviceType.Desktop;
-    return Row(
-      children: [
-        Expanded(
-          child: Text(
-            _plain ?? TIM_t("[加密消息]"),
-            softWrap: true,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              height: 1,
-              color: theme.weakTextColor,
-              fontSize: isWideScreen ? 12 : 14,
-            ),
-          ),
-        ),
-      ],
+    return Text(
+      _plain ?? TIM_t("[加密消息无法解密]"),
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: TextStyle(
+        fontSize: 12.5,
+        color: widget.color ?? theme.weakTextColor,
+      ),
     );
   }
 }
