@@ -54,6 +54,8 @@ jobs:
       - uses: ./.github/actions/im-credentials
       - run: flutter pub get
       - uses: ./.github/actions/patch-uikit-linux
+      # Gradle 9 彻底移除了 jcenter()，上游旧插件修不了，只能改 pub 缓存副本（不动仓库）
+      - uses: ./.github/actions/patch-jcenter-gradle9
       # app/build.gradle 排掉了 ffmpeg-android-java（那 9M 的 32 位二进制），依据是
       # 语音消息从来不碰 wav→mp3 转换。这个前提一旦被 uikit 改掉，包里的二进制就没了而代码还在调它，
       # 表现是语音消息静默坏掉，所以把前提钉在构建里。
@@ -91,11 +93,13 @@ jobs:
                 "$(ps -eo rss=,comm= | awk '$2=="java"{s+=$1} END{print int(s/1024)}')"
             done > "$monitor" ) &
           echo $! > "$RUNNER_TEMP/monitor.pid"
-      # android/gradle.properties 里写的是 -Xmx8g；runner 只有 16G，还要留给 Dart AOT 和 Kotlin 编译。
+      # android/gradle.properties 里写的是 -Xmx12g（本机 Jetifier 处理 Flutter engine jar 要 12G）；
+      # runner 只有 16G，还要留给 Dart AOT 和 Kotlin 编译，CI 收紧到 4G。
+      # 正则匹配任意 -Xmx 值，免得本机调内存后这行 sed 静默失效。
       # 只改 CI 这份 checkout，本机配置不动；改完打印出来，日志里能看到生效值。
       - name: 收紧 CI 的 gradle 内存
         run: |
-          sed -i 's/-Xmx8G/-Xmx4G/' android/gradle.properties
+          sed -i -E 's/-Xmx[0-9]+G/-Xmx4G/' android/gradle.properties
           echo 'org.gradle.workers.max=2' >> android/gradle.properties
           cat android/gradle.properties
       # abiFilters 单独写没用：flutter 默认 target-platform 是 arm+arm64+x64 三个，

@@ -1,0 +1,27 @@
+name: patch-jcenter-gradle9
+description: Gradle 9 移除了 jcenter()，把 pub 缓存里旧插件 build.gradle 的 jcenter() 换成 mavenCentral()
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: |
+        set -uo pipefail
+        # 改的是 pub 缓存副本，不动仓库；缓存可能被上一个 job 存成已修好的状态，所以按终态校验。
+        cache="${PUB_CACHE:-$HOME/.pub-cache}"
+        copies=0
+        for f in "$cache"/hosted/*/*/android/build.gradle; do
+          [ -f "$f" ] || continue
+          copies=$((copies + 1))
+          grep -q 'jcenter()' "$f" 2>/dev/null &&
+            sed -i 's/jcenter()/mavenCentral()/g' "$f"
+        done
+        if [ "$copies" = "0" ]; then
+          echo "::error::PUB_CACHE（$cache）里没有 build.gradle，先跑 flutter pub get"
+          exit 1
+        fi
+        left=$(grep -rl 'jcenter()' "$cache"/hosted/*/*/android/build.gradle 2>/dev/null | wc -l)
+        if [ "$left" != "0" ]; then
+          echo "::error::仍有 $left 个 build.gradle 含 jcenter()"
+          exit 1
+        fi
+        echo "$copies 个 build.gradle 已检查，jcenter() 全部清除"
